@@ -1,5 +1,0 @@
-export { mockProjects } from './projects';
-export { mockUpdates } from './updates';
-export { mockVerifications } from './verifications';
-export { mockFeedback } from './feedback';
-export { mockCommitments } from './commitments';
