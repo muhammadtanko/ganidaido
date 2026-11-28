@@ -1,13 +1,18 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Download } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useDataStore } from '../../store/DataStore';
 import { useAuth } from '../../context/AuthContext';
-import { ProjectStatusBadge } from '../../components/ui/StatusBadge';
+import { ProjectStatusBadge, PublicationBadge } from '../../components/ui/StatusBadge';
 import { Currency } from '../../components/ui/Currency';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { ExportMenu } from '../../components/ui/ExportMenu';
+import { SelectFilter, PeriodFilter, ClearFilters } from '../../components/ui/Filters';
+import { UpdateDetail } from '../../components/records/RecordDetails';
 import { UpdateForm } from './UpdateForm';
-import { exportUpdates } from '../../utils/export';
+import { updateExport } from '../../utils/export';
+import { formatMonth, inRange } from '../../utils/format';
+import { PUBLICATION_STATUSES } from '../../types';
 
 export function Updates() {
   const { state } = useDataStore();
@@ -15,102 +20,64 @@ export function Updates() {
   const { updates, projects } = state;
 
   const [projectFilter, setProjectFilter] = useState('');
-  const [monthFilter, setMonthFilter] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [verified, setVerified] = useState('');
+  const [pub, setPub] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  const months = [...new Set(updates.map((u) => u.reportingMonth))].sort().reverse();
+  const filtered = updates.filter(u =>
+    (!projectFilter || u.projectId === projectFilter) && inRange(u.reportingMonth, from, to)
+    && (!verified || (verified === 'yes') === u.isVerified) && (!pub || u.publicationStatus === pub),
+  ).sort((a, b) => b.reportingMonth.localeCompare(a.reportingMonth) || a.projectId.localeCompare(b.projectId));
 
-  const filtered = updates.filter((u) => {
-    if (projectFilter && u.projectId !== projectFilter) return false;
-    if (monthFilter && u.reportingMonth !== monthFilter) return false;
-    return true;
-  }).sort((a, b) => b.reportingMonth.localeCompare(a.reportingMonth));
-
-  const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
+  const projectName = (id: string) => projects.find(p => p.id === id)?.name ?? id;
+  const anyFilter = !!(projectFilter || from || to || verified || pub);
 
   return (
     <div>
-      <div className="page-header">
-        <div className="flex items-center" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <h1 className="page-title">Monthly Updates</h1>
-            <p className="page-subtitle">{filtered.length} records · {updates.length} total</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {can('export:data') && (
-              <button className="btn btn-secondary" onClick={() => exportUpdates(filtered)}>
-                <Download size={15} /> Export CSV
-              </button>
-            )}
-            {can('create:update') && (
-              <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-                <Plus size={16} /> Submit Update
-              </button>
-            )}
-          </div>
+      <div className="page-header page-header-row">
+        <div>
+          <h1 className="page-title">Monthly Updates</h1>
+          <p className="page-subtitle">{filtered.length} shown · {updates.length} total · one per project per month</p>
+        </div>
+        <div className="page-actions">
+          {can('export:data') && <ExportMenu spec={updateExport} rows={filtered} />}
+          {can('create:update') && <button className="btn btn-primary" onClick={() => setShowForm(true)}><Plus size={16} /> Submit update</button>}
         </div>
       </div>
 
       <div className="filter-bar">
-        <select className="filter-select" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
-          <option value="">All Projects</option>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.id} – {p.name}</option>)}
-        </select>
-        <select className="filter-select" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)}>
-          <option value="">All Months</option>
-          {months.map((m) => (
-            <option key={m} value={m}>
-              {new Date(m + '-01').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}
-            </option>
-          ))}
-        </select>
-        {(projectFilter || monthFilter) && (
-          <button className="btn btn-ghost btn-sm" onClick={() => { setProjectFilter(''); setMonthFilter(''); }}>Clear</button>
-        )}
+        <SelectFilter label="All projects" value={projectFilter} onChange={setProjectFilter} options={projects.map(p => ({ value: p.id, label: `${p.id} – ${p.name}` }))} />
+        <PeriodFilter from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
+        <SelectFilter label="Verified or not" value={verified} onChange={setVerified} options={[{ value: 'yes', label: 'Verified' }, { value: 'no', label: 'Self-reported' }]} />
+        <SelectFilter label="Any publication" value={pub} onChange={setPub} options={PUBLICATION_STATUSES} />
+        <ClearFilters show={anyFilter} onClear={() => { setProjectFilter(''); setFrom(''); setTo(''); setVerified(''); setPub(''); }} />
       </div>
 
       <div className="table-wrap">
         <table>
           <thead>
-            <tr>
-              <th>Month</th>
-              <th>Project</th>
-              <th>Officer</th>
-              <th>Progress</th>
-              <th>Spent to Date</th>
-              <th>People Reached</th>
-              <th>Status</th>
-              <th>Verified</th>
-            </tr>
+            <tr><th>Month</th><th>Project</th><th>Officer</th><th>Progress</th><th>Spent to date</th><th>People</th><th>Status</th><th>Verified</th><th>Publication</th></tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={8} style={{ textAlign: 'center', padding: 32, color: 'var(--text-secondary)' }}>
-                  No records match the current filters.
-                </td>
-              </tr>
-            ) : filtered.map((u) => (
-              <tr key={u.id}>
-                <td className="td-mono">
-                  {new Date(u.reportingMonth + '-01').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}
-                </td>
+              <tr><td colSpan={9} className="td-empty">No updates match the current filters.</td></tr>
+            ) : filtered.map(u => (
+              <tr key={u.id} className="tr-click" onClick={() => setOpenId(u.id)}>
+                <td className="td-mono">{formatMonth(u.reportingMonth, 'short')}</td>
                 <td>
-                  <Link to={`/projects/${u.projectId}`} style={{ fontWeight: 500 }}>
-                    {u.projectId}
-                  </Link>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{projectName(u.projectId)}</div>
+                  <Link to={`/projects/${u.projectId}`} onClick={e => e.stopPropagation()} style={{ fontWeight: 500 }}>{u.projectId}</Link>
+                  <div className="td-sub">{projectName(u.projectId)}</div>
                 </td>
                 <td>{u.officer}</td>
                 <td style={{ minWidth: 120 }}><ProgressBar value={u.progressPercent} /></td>
                 <td><Currency amount={u.amountSpentToDate} compact /></td>
                 <td className="td-mono">{u.peopleReached.toLocaleString()}</td>
                 <td><ProjectStatusBadge status={u.currentStatus} /></td>
-                <td>
-                  {u.isVerified
-                    ? <span className="badge badge-green">✓ Verified</span>
-                    : <span className="badge badge-gray" style={{ fontSize: 11, fontStyle: 'italic' }}>Self-reported</span>}
-                </td>
+                <td>{u.isVerified ? <span className="badge badge-green">✓ Verified</span> : <span className="badge badge-gray">Self-reported</span>}</td>
+                <td><PublicationBadge status={u.publicationStatus} /></td>
               </tr>
             ))}
           </tbody>
@@ -118,6 +85,7 @@ export function Updates() {
       </div>
 
       {showForm && <UpdateForm onClose={() => setShowForm(false)} />}
+      {openId && <UpdateDetail id={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

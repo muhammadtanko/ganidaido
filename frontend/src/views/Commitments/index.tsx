@@ -1,137 +1,121 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, AlertCircle, Download } from 'lucide-react';
+import { Plus, AlertCircle } from 'lucide-react';
 import { useDataStore } from '../../store/DataStore';
 import { useAuth } from '../../context/AuthContext';
-import type { Commitment, CommitmentStatus } from '../../types';
-import { CommitmentStatusBadge } from '../../components/ui/StatusBadge';
+import { CommitmentStatusBadge, PublicationBadge } from '../../components/ui/StatusBadge';
+import { ExportMenu } from '../../components/ui/ExportMenu';
+import { SelectFilter, PeriodFilter, SearchFilter, ClearFilters, matches } from '../../components/ui/Filters';
+import { CommitmentDetail } from '../../components/records/RecordDetails';
 import { CommitmentForm } from './CommitmentForm';
-import { exportCommitments } from '../../utils/export';
+import { commitmentExport } from '../../utils/export';
+import { formatDate, inRange, isCommitmentOverdue, todayIso } from '../../utils/format';
+import { COMMITMENT_STATUSES } from '../../types';
 
 export function CommitmentsList() {
   const { state } = useDataStore();
   const { can } = useAuth();
   const { commitments, projects } = state;
 
+  const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [institution, setInstitution] = useState('');
+  const [dueFilter, setDueFilter] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  const filtered = commitments.filter((c) => {
-    if (statusFilter && c.status !== statusFilter) return false;
-    return true;
-  }).sort((a, b) => b.dateMade.localeCompare(a.dateMade));
+  const today = todayIso();
+  const in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  const institutions = [...new Set(commitments.map(c => c.institution))].sort();
 
-  const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
+  const filtered = commitments.filter(c =>
+    (!statusFilter || c.status === statusFilter) && (!institution || c.institution === institution)
+    && (!dueFilter || (dueFilter === 'overdue' ? isCommitmentOverdue(c)
+      : dueFilter === 'followup' ? !!c.nextFollowUp && c.nextFollowUp <= in14 && c.status !== 'Completed' && c.status !== 'Cancelled'
+      : true))
+    && inRange(c.dateMade, from, to) && matches(q, c.id, c.commitmentMade, c.institution, c.responsiblePerson),
+  ).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 
-  const overdueCount = commitments.filter((c) => c.status === 'Overdue').length;
-
-  const isOverdue = (c: Commitment) =>
-    c.status !== 'Completed' && c.status !== 'Cancelled' && c.dueDate < new Date().toISOString().slice(0, 10);
+  const overdue = commitments.filter(isCommitmentOverdue);
+  const projectName = (id: string) => projects.find(p => p.id === id)?.name ?? id;
+  const anyFilter = !!(q || statusFilter || institution || dueFilter || from || to);
 
   return (
     <div>
-      <div className="page-header">
-        <div className="flex items-center" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <h1 className="page-title">Commitment Tracker</h1>
-            <p className="page-subtitle">{filtered.length} commitments · {overdueCount} overdue</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {can('export:data') && (
-              <button className="btn btn-secondary" onClick={() => exportCommitments(filtered)}>
-                <Download size={15} /> Export CSV
-              </button>
-            )}
-            {can('create:commitment') && (
-              <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-                <Plus size={16} /> Record Commitment
-              </button>
-            )}
-          </div>
+      <div className="page-header page-header-row">
+        <div>
+          <h1 className="page-title">Commitment Tracker</h1>
+          <p className="page-subtitle">{filtered.length} shown · {overdue.length} overdue</p>
+        </div>
+        <div className="page-actions">
+          {can('export:data') && <ExportMenu spec={commitmentExport} rows={filtered} />}
+          {can('create:commitment') && <button className="btn btn-primary" onClick={() => setShowForm(true)}><Plus size={16} /> Record commitment</button>}
         </div>
       </div>
 
-      {overdueCount > 0 && (
-        <div style={{
-          display: 'flex', alignItems: 'flex-start', gap: 12,
-          padding: '12px 16px', borderRadius: 'var(--r-md)',
-          background: 'var(--amber-100)', border: '1px solid var(--amber-500)',
-          marginBottom: 24, fontSize: 13,
-        }}>
-          <AlertCircle size={16} style={{ color: 'var(--amber-500)', flexShrink: 0, marginTop: 1 }} />
-          <div>
-            <strong style={{ color: 'var(--amber-500)' }}>{overdueCount} overdue commitment{overdueCount > 1 ? 's' : ''}.</strong>
-            {' '}Follow up required. A commitment cannot be marked Completed without closure evidence.
-          </div>
+      {overdue.length > 0 && (
+        <div className="alert alert-warn" style={{ marginBottom: 20 }}>
+          <AlertCircle size={15} />
+          <span>
+            <strong>{overdue.length} commitment{overdue.length > 1 ? 's are' : ' is'} past due.</strong>{' '}
+            <button className="link-btn" onClick={() => setDueFilter('overdue')}>Show them</button>. A commitment can only be closed as Completed with closure evidence.
+          </span>
         </div>
       )}
 
       <div className="filter-bar">
-        <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="">All Statuses</option>
-          {(['Pending', 'In Progress', 'Completed', 'Overdue', 'Cancelled'] as CommitmentStatus[]).map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-        {statusFilter && (
-          <button className="btn btn-ghost btn-sm" onClick={() => setStatusFilter('')}>Clear</button>
-        )}
+        <SearchFilter value={q} onChange={setQ} placeholder="Search commitment, institution…" />
+        <SelectFilter label="All statuses" value={statusFilter} onChange={setStatusFilter} options={COMMITMENT_STATUSES} />
+        <SelectFilter label="All institutions" value={institution} onChange={setInstitution} options={institutions} />
+        <SelectFilter label="Any due date" value={dueFilter} onChange={setDueFilter} options={[{ value: 'overdue', label: 'Past due' }, { value: 'followup', label: 'Follow-up due in 14 days' }]} />
+        <PeriodFilter from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
+        <ClearFilters show={anyFilter} onClear={() => { setQ(''); setStatusFilter(''); setInstitution(''); setDueFilter(''); setFrom(''); setTo(''); }} />
       </div>
 
       <div className="table-wrap">
         <table>
           <thead>
-            <tr>
-              <th>Date Made</th>
-              <th>Project</th>
-              <th>Institution</th>
-              <th>Commitment</th>
-              <th>Responsible</th>
-              <th>Due Date</th>
-              <th>Next Follow-up</th>
-              <th>Status</th>
-              <th>Closure Evidence</th>
-            </tr>
+            <tr><th>Made</th><th>Project</th><th>Institution</th><th>Commitment</th><th>Due</th><th>Next follow-up</th><th>Status</th><th>Closure</th><th>Public</th></tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={9} style={{ textAlign: 'center', padding: 32, color: 'var(--text-secondary)' }}>
-                  No records match the current filters.
-                </td>
-              </tr>
-            ) : filtered.map((c) => (
-              <tr key={c.id} style={isOverdue(c) && c.status !== 'Overdue' ? { background: 'rgba(217,45,45,0.04)' } : undefined}>
-                <td className="td-mono">
-                  {new Date(c.dateMade).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                </td>
-                <td>
-                  <Link to={`/projects/${c.projectId}`} style={{ fontWeight: 500 }}>{c.projectId}</Link>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{projectName(c.projectId)}</div>
-                </td>
-                <td>
-                  <div style={{ fontWeight: 500 }}>{c.institution}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{c.stakeholder}</div>
-                </td>
-                <td style={{ maxWidth: 260, fontSize: 13 }}>{c.commitmentMade}</td>
-                <td>{c.responsiblePerson}</td>
-                <td className="td-mono" style={{ color: isOverdue(c) ? 'var(--red-500)' : undefined }}>{c.dueDate}</td>
-                <td className="td-mono">{c.nextFollowUp || '—'}</td>
-                <td><CommitmentStatusBadge status={c.status} /></td>
-                <td>
-                  {c.closureEvidence
-                    ? <span className="badge badge-green">✓ Evidence</span>
-                    : c.status === 'Completed'
-                    ? <span className="badge badge-red">! Missing</span>
-                    : <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>—</span>}
-                </td>
-              </tr>
-            ))}
+              <tr><td colSpan={9} className="td-empty">No commitments match the current filters.</td></tr>
+            ) : filtered.map(c => {
+              const late = isCommitmentOverdue(c);
+              const hasClosure = !!c.closureEvidence || (c.evidenceFiles?.length ?? 0) > 0;
+              return (
+                <tr key={c.id} className="tr-click" onClick={() => setOpenId(c.id)}>
+                  <td className="td-mono">{formatDate(c.dateMade)}</td>
+                  <td>
+                    <Link to={`/projects/${c.projectId}`} onClick={e => e.stopPropagation()} style={{ fontWeight: 500 }}>{c.projectId}</Link>
+                    <div className="td-sub">{projectName(c.projectId)}</div>
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 500 }}>{c.institution}</div>
+                    <div className="td-sub">{c.responsiblePerson}</div>
+                  </td>
+                  <td style={{ maxWidth: 260 }}><div className="clamp-2" style={{ fontSize: 13 }}>{c.commitmentMade}</div></td>
+                  <td className="td-mono" style={{ color: late ? 'var(--red-500)' : undefined }}>{formatDate(c.dueDate)}</td>
+                  <td className="td-mono" style={{ color: c.nextFollowUp && c.nextFollowUp < today && !['Completed', 'Cancelled'].includes(c.status) ? 'var(--amber-700)' : undefined }}>
+                    {c.nextFollowUp ? formatDate(c.nextFollowUp) : '—'}
+                  </td>
+                  <td>
+                    <CommitmentStatusBadge status={c.status} />
+                    {late && c.status !== 'Overdue' && <div className="td-sub" style={{ color: 'var(--red-500)' }}>past due</div>}
+                  </td>
+                  <td>{hasClosure ? <span className="badge badge-green">✓ Evidence</span> : <span className="text-muted">—</span>}</td>
+                  <td><PublicationBadge status={c.publicationStatus ?? 'Draft'} /></td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
       {showForm && <CommitmentForm onClose={() => setShowForm(false)} />}
+      {openId && <CommitmentDetail id={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

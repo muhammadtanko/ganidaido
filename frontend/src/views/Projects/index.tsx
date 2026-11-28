@@ -1,118 +1,83 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus, Download } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import { useDataStore } from '../../store/DataStore';
 import { useAuth } from '../../context/AuthContext';
-import type { Sector, ProjectType, ProjectStatus } from '../../types';
+import { SECTORS, PROJECT_TYPES, PROJECT_STATUSES, PUBLICATION_STATUSES } from '../../types';
 import { ProjectStatusBadge, PublicationBadge } from '../../components/ui/StatusBadge';
 import { Currency } from '../../components/ui/Currency';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { ExportMenu } from '../../components/ui/ExportMenu';
+import { SelectFilter, SearchFilter, ClearFilters, matches } from '../../components/ui/Filters';
 import { ProjectForm } from './ProjectForm';
-import { exportProjects } from '../../utils/export';
+import { projectExport } from '../../utils/export';
 
 export function Projects() {
   const { state } = useDataStore();
   const { can } = useAuth();
-  const projects = state.projects;
+  const navigate = useNavigate();
+  const { projects } = state;
 
-  const [sector, setSector] = useState<string>('');
-  const [type, setType] = useState<string>('');
-  const [status, setStatus] = useState<string>('');
-  const [lga, setLga] = useState<string>('');
+  const [q, setQ] = useState('');
+  const [sector, setSector] = useState('');
+  const [type, setType] = useState('');
+  const [status, setStatus] = useState('');
+  const [lga, setLga] = useState('');
+  const [pub, setPub] = useState('');
   const [showForm, setShowForm] = useState(false);
 
-  const lgas = [...new Set(projects.map((p) => p.lga))].sort();
+  const lgas = [...new Set(projects.map(p => p.lga))].sort();
+  const filtered = projects.filter(p =>
+    (!sector || p.sector === sector) && (!type || p.projectType === type) && (!status || p.currentStatus === status)
+    && (!lga || p.lga === lga) && (!pub || p.publicationStatus === pub)
+    && matches(q, p.id, p.name, p.leadInstitution, p.funder, p.ward),
+  ).sort((a, b) => a.id.localeCompare(b.id));
 
-  const filtered = projects.filter((p) => {
-    if (sector && p.sector !== sector) return false;
-    if (type && p.projectType !== type) return false;
-    if (status && p.currentStatus !== status) return false;
-    if (lga && p.lga !== lga) return false;
-    return true;
-  });
+  const anyFilter = !!(q || sector || type || status || lga || pub);
+  const clear = () => { setQ(''); setSector(''); setType(''); setStatus(''); setLga(''); setPub(''); };
 
   return (
     <div>
-      <div className="page-header">
-        <div className="flex items-center" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <h1 className="page-title">Project Register</h1>
-            <p className="page-subtitle">{filtered.length} projects · {projects.length} total</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {can('export:data') && (
-              <button className="btn btn-secondary" onClick={() => exportProjects(filtered)}>
-                <Download size={15} /> Export CSV
-              </button>
-            )}
-            {can('create:project') && (
-              <button className="btn btn-primary" onClick={() => setShowForm(true)}>
-                <Plus size={16} /> New Project
-              </button>
-            )}
-          </div>
+      <div className="page-header page-header-row">
+        <div>
+          <h1 className="page-title">Project Register</h1>
+          <p className="page-subtitle">{filtered.length} shown · {projects.length} registered</p>
+        </div>
+        <div className="page-actions">
+          {can('export:data') && <ExportMenu spec={projectExport} rows={filtered} />}
+          {can('create:project') && (
+            <button className="btn btn-primary" onClick={() => setShowForm(true)}><Plus size={16} /> New project</button>
+          )}
         </div>
       </div>
 
       <div className="filter-bar">
-        <select className="filter-select" value={sector} onChange={(e) => setSector(e.target.value)}>
-          <option value="">All Sectors</option>
-          {(['Education', 'Health', 'Environment', 'Social Protection'] as Sector[]).map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-        <select className="filter-select" value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">All Types</option>
-          {(['Capital Project', 'Donor-Funded Project', 'Community-Supported Project'] as ProjectType[]).map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-        <select className="filter-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="">All Statuses</option>
-          {(['Not Started', 'Ongoing', 'Delayed', 'Completed', 'Abandoned', 'Stalled'] as ProjectStatus[]).map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-        <select className="filter-select" value={lga} onChange={(e) => setLga(e.target.value)}>
-          <option value="">All LGAs</option>
-          {lgas.map((l) => <option key={l} value={l}>{l}</option>)}
-        </select>
-        {(sector || type || status || lga) && (
-          <button className="btn btn-ghost btn-sm" onClick={() => { setSector(''); setType(''); setStatus(''); setLga(''); }}>
-            Clear filters
-          </button>
-        )}
+        <SearchFilter value={q} onChange={setQ} placeholder="Search ID, name, institution…" />
+        <SelectFilter label="All sectors" value={sector} onChange={setSector} options={SECTORS} />
+        <SelectFilter label="All types" value={type} onChange={setType} options={PROJECT_TYPES} />
+        <SelectFilter label="All statuses" value={status} onChange={setStatus} options={PROJECT_STATUSES} />
+        <SelectFilter label="All LGAs" value={lga} onChange={setLga} options={lgas} />
+        <SelectFilter label="Any publication" value={pub} onChange={setPub} options={PUBLICATION_STATUSES} />
+        <ClearFilters show={anyFilter} onClear={clear} />
       </div>
 
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Project Name</th>
-              <th>Sector</th>
-              <th>Type</th>
-              <th>LGA</th>
-              <th>Budget (NGN)</th>
-              <th>Released</th>
-              <th>Progress</th>
-              <th>Status</th>
-              <th>Publication</th>
+              <th>ID</th><th>Project</th><th>Sector</th><th>Type</th><th>LGA</th>
+              <th>Budget</th><th>Released</th><th>Progress</th><th>Status</th><th>Publication</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={10} style={{ textAlign: 'center', padding: 32, color: 'var(--text-secondary)' }}>
-                  No projects match the current filters.
-                </td>
-              </tr>
-            ) : filtered.map((p) => (
-              <tr key={p.id}>
-                <td><Link to={`/projects/${p.id}`} className="td-mono">{p.id}</Link></td>
+              <tr><td colSpan={10} className="td-empty">{projects.length ? 'No projects match the current filters.' : 'No projects registered yet.'}</td></tr>
+            ) : filtered.map(p => (
+              <tr key={p.id} className="tr-click" onClick={() => navigate(`/projects/${p.id}`)}>
+                <td><Link to={`/projects/${p.id}`} className="td-mono" onClick={e => e.stopPropagation()}>{p.id}</Link></td>
                 <td>
-                  <div style={{ fontWeight: 500, maxWidth: 220 }}>{p.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{p.leadInstitution}</div>
+                  <div style={{ fontWeight: 500, maxWidth: 240 }}>{p.name}</div>
+                  <div className="td-sub">{p.leadInstitution}</div>
                 </td>
                 <td>{p.sector}</td>
                 <td style={{ maxWidth: 140 }}>{p.projectType}</td>
@@ -128,7 +93,7 @@ export function Projects() {
         </table>
       </div>
 
-      {showForm && <ProjectForm onClose={() => setShowForm(false)} />}
+      {showForm && <ProjectForm onClose={() => setShowForm(false)} onSaved={p => navigate(`/projects/${p.id}`)} />}
     </div>
   );
 }

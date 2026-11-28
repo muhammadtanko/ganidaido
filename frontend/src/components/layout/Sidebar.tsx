@@ -1,32 +1,64 @@
 import { NavLink } from 'react-router-dom';
-import { ThemeToggle } from '../ui/ThemeToggle';
-import { useAuth } from '../../context/AuthContext';
 import {
-  LayoutDashboard, FolderOpen, ClipboardList, ShieldCheck,
-  MessageSquare, Handshake, Smartphone, Globe, ClipboardCheck, LogOut,
+  LayoutDashboard, FolderOpen, ClipboardList, ShieldCheck, MessageSquare, Handshake, Smartphone, Globe,
+  ClipboardCheck, LogOut, Inbox, Lock, Settings, type LucideIcon,
 } from 'lucide-react';
+import { ThemeToggle } from '../ui/ThemeToggle';
+import { useAuth, type Action } from '../../context/AuthContext';
+import { useDataStore } from '../../store/DataStore';
+import { IS_MOCK } from '../../services';
 
-const navItems = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
-  { to: '/projects', icon: FolderOpen, label: 'Project Register' },
-  { to: '/updates', icon: ClipboardList, label: 'Monthly Updates' },
-  { to: '/verification', icon: ShieldCheck, label: 'Field Verification' },
-  { to: '/feedback', icon: MessageSquare, label: 'Community Feedback' },
-  { to: '/commitments', icon: Handshake, label: 'Commitments' },
-  { to: '/audit', icon: ClipboardCheck, label: 'Audit Log' },
-];
-
-const demoItems = [
-  { to: '/mobile', icon: Smartphone, label: 'Monthly Update App' },
-  { to: '/public', icon: Globe, label: 'Public Dashboard' },
-];
-
-interface Props {
-  onLogout?: () => void;
+export interface NavItem {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+  end?: boolean;
+  /** Any one of these permissions shows the item. */
+  anyOf?: Action[];
 }
 
-export function Sidebar({ onLogout }: Props) {
+export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Track',
+    items: [
+      { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
+      { to: '/projects', icon: FolderOpen, label: 'Project Register' },
+      { to: '/updates', icon: ClipboardList, label: 'Monthly Updates' },
+      { to: '/verification', icon: ShieldCheck, label: 'Field Verification' },
+      { to: '/feedback', icon: MessageSquare, label: 'Community Feedback' },
+      { to: '/commitments', icon: Handshake, label: 'Commitments' },
+    ],
+  },
+  {
+    label: 'Oversight',
+    items: [
+      { to: '/review', icon: Inbox, label: 'Review Queue', anyOf: ['workflow:approve', 'workflow:publish', 'workflow:submit-review'] },
+      { to: '/safeguarding', icon: Lock, label: 'Safeguarding', anyOf: ['view:safeguarding-admin'] },
+      { to: '/audit', icon: ClipboardCheck, label: 'Audit Log', anyOf: ['view:audit'] },
+      { to: '/admin', icon: Settings, label: 'Administration', anyOf: ['manage:users', 'manage:reference'] },
+    ],
+  },
+  {
+    label: 'Field & public',
+    items: [
+      { to: '/mobile', icon: Smartphone, label: 'Field Update App', anyOf: ['create:update'] },
+      { to: '/public', icon: Globe, label: 'Public Tracker' },
+    ],
+  },
+];
+
+export function useNavItems() {
+  const { can } = useAuth();
+  return NAV_SECTIONS.map(s => ({ ...s, items: s.items.filter(i => !i.anyOf || i.anyOf.some(a => can(a))) }))
+    .filter(s => s.items.length);
+}
+
+export function Sidebar({ onLogout }: { onLogout?: () => void }) {
   const { user } = useAuth();
+  const { state } = useDataStore();
+  const sections = useNavItems();
+  const reviewCount = [...state.projects, ...state.updates, ...state.verifications, ...state.feedback, ...state.commitments]
+    .filter(r => r.publicationStatus === 'Review').length;
 
   return (
     <aside className="sidebar">
@@ -36,29 +68,17 @@ export function Sidebar({ onLogout }: Props) {
       </div>
 
       <nav className="sidebar-nav">
-        <div className="sidebar-section-label">Internal</div>
-        {navItems.map(({ to, icon: Icon, label, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
-          >
-            <Icon size={16} />
-            {label}
-          </NavLink>
-        ))}
-
-        <div className="sidebar-section-label mt-16">Demo</div>
-        {demoItems.map(({ to, icon: Icon, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
-          >
-            <Icon size={16} />
-            {label}
-          </NavLink>
+        {sections.map((section, i) => (
+          <div key={section.label}>
+            <div className={`sidebar-section-label${i ? ' mt-16' : ''}`}>{section.label}</div>
+            {section.items.map(({ to, icon: Icon, label, end }) => (
+              <NavLink key={to} to={to} end={end} className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}>
+                <Icon size={16} />
+                <span style={{ flex: 1 }}>{label}</span>
+                {to === '/review' && reviewCount > 0 && <span className="nav-count">{reviewCount}</span>}
+              </NavLink>
+            ))}
+          </div>
         ))}
       </nav>
 
@@ -72,22 +92,13 @@ export function Sidebar({ onLogout }: Props) {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <ThemeToggle />
           {onLogout && (
-            <button
-              onClick={onLogout}
-              title="Sign out"
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer', padding: '4px 6px',
-                color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4,
-                fontSize: 12, borderRadius: 'var(--r-sm)',
-              }}
-            >
+            <button onClick={onLogout} title="Sign out" className="btn btn-ghost btn-sm" style={{ padding: '4px 8px', minHeight: 0 }}>
               <LogOut size={14} /> Sign out
             </button>
           )}
         </div>
         <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5 }}>
-          Mock data mode ·{' '}
-          <span style={{ color: 'var(--a-500)' }}>Set VITE_USE_MOCK=false</span> to use API
+          {IS_MOCK ? 'Demo backend · data saved in this browser' : 'Connected to live API'}
         </div>
       </div>
     </aside>

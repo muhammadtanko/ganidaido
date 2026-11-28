@@ -1,7 +1,12 @@
-import { useState } from 'react';
-import { ChevronRight, ChevronLeft, Check, Camera, FileText, AlertCircle } from 'lucide-react';
-import { mockProjects } from '../../data/mock';
-import { mockVerifications } from '../../data/mock';
+import { useEffect, useState } from 'react';
+import { ChevronRight, ChevronLeft, Check, FileText, AlertCircle } from 'lucide-react';
+import { useDataStore } from '../../store/DataStore';
+import { useAuth } from '../../context/AuthContext';
+import { EvidenceUpload } from '../../components/ui/EvidenceUpload';
+import { validateUpdate } from '../../validation';
+import { errorMessage } from '../../services';
+import { thisMonthIso } from '../../utils/format';
+import type { EvidenceFile, ProjectStatus, UpdateInput } from '../../types';
 
 type Step = 'home' | 'select-project' | 'step1' | 'step2' | 'step3' | 'step4' | 'review' | 'success';
 
@@ -12,6 +17,7 @@ interface FormData {
   mainResult: string;
   currentStatus: string;
   progressPercent: number;
+  amountReleasedToDate: string;
   amountSpentToDate: string;
   peopleReached: string;
   womenGirlsReached: string;
@@ -19,6 +25,7 @@ interface FormData {
   mainChallenge: string;
   nextAction: string;
   evidenceNote: string;
+  evidenceFiles: EvidenceFile[];
 }
 
 const EMPTY: FormData = {
@@ -28,6 +35,7 @@ const EMPTY: FormData = {
   mainResult: '',
   currentStatus: 'Ongoing',
   progressPercent: 0,
+  amountReleasedToDate: '',
   amountSpentToDate: '',
   peopleReached: '',
   womenGirlsReached: '',
@@ -35,7 +43,23 @@ const EMPTY: FormData = {
   mainChallenge: '',
   nextAction: '',
   evidenceNote: '',
+  evidenceFiles: [],
 };
+
+// Field officers often lose signal mid-form: keep the draft in this browser after every change.
+const DRAFT_KEY = 'gdi-mobile-update-draft';
+function loadDraft(): { form: FormData; step: Step } | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+function saveDraft(form: FormData, step: Step) {
+  try {
+    if (step === 'home' || step === 'success') localStorage.removeItem(DRAFT_KEY);
+    else localStorage.setItem(DRAFT_KEY, JSON.stringify({ form, step }));
+  } catch { /* storage unavailable */ }
+}
 
 function MobileHeader({ title, step, totalSteps, onBack }: { title: string; step?: number; totalSteps?: number; onBack?: () => void }) {
   return (
@@ -196,16 +220,85 @@ function ProgressPicker({ value, onChange }: { value: number; onChange: (v: numb
 }
 
 export function MobileUpdateApp() {
+  const { state, actions } = useDataStore();
+  const { user, can } = useAuth();
   const [step, setStep] = useState<Step>('home');
-  const [form, setForm] = useState<FormData>(EMPTY);
+  const [form, setForm] = useState<FormData>({ ...EMPTY, reportingMonth: thisMonthIso() });
+  const [savedDraft, setSavedDraft] = useState(() => loadDraft());
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
-  const set = (key: keyof FormData, val: string | number) =>
+  useEffect(() => { saveDraft(form, step); }, [form, step]);
+
+  const set = <K extends keyof FormData>(key: K, val: FormData[K]) =>
     setForm((f) => ({ ...f, [key]: val }));
 
-  const selectedProject = mockProjects.find((p) => p.id === form.projectId);
-  const projectVerification = form.projectId
-    ? mockVerifications.filter((v) => v.projectId === form.projectId).sort((a, b) => b.verificationDate.localeCompare(a.verificationDate))[0]
-    : null;
+  const projects = state.projects;
+  const selectedProject = projects.find((p) => p.id === form.projectId);
+  const latestVerification = (pid: string) =>
+    state.verifications.filter((v) => v.projectId === pid).sort((a, b) => b.verificationDate.localeCompare(a.verificationDate))[0];
+  const projectVerification = form.projectId ? latestVerification(form.projectId) : null;
+
+  const lastUpdate = (pid: string) =>
+    state.updates.filter((u) => u.projectId === pid).sort((a, b) => b.reportingMonth.localeCompare(a.reportingMonth))[0];
+
+  const pickProject = (pid: string) => {
+    const last = lastUpdate(pid);
+    const project = state.projects.find((p) => p.id === pid);
+    setForm((f) => ({
+      ...f,
+      projectId: pid,
+      currentStatus: last?.currentStatus ?? project?.currentStatus ?? f.currentStatus,
+      progressPercent: last?.progressPercent ?? project?.progressPercent ?? 0,
+      amountReleasedToDate: String(last?.amountReleasedToDate ?? project?.amountReleased ?? ''),
+      amountSpentToDate: String(last?.amountSpentToDate ?? project?.amountSpent ?? ''),
+    }));
+    setStep('step1');
+  };
+
+  const toInput = (): UpdateInput => ({
+    projectId: form.projectId,
+    reportingMonth: form.reportingMonth,
+    officer: user?.name ?? '',
+    activitiesCompleted: form.activitiesCompleted,
+    mainResult: form.mainResult,
+    currentStatus: form.currentStatus as ProjectStatus,
+    progressPercent: form.progressPercent,
+    amountReleasedToDate: Number(form.amountReleasedToDate) || 0,
+    amountSpentToDate: Number(form.amountSpentToDate) || 0,
+    peopleReached: Number(form.peopleReached) || 0,
+    womenGirlsReached: Number(form.womenGirlsReached) || 0,
+    pwdReached: Number(form.pwdReached) || 0,
+    mainChallenge: form.mainChallenge,
+    nextAction: form.nextAction,
+    evidenceReference: form.evidenceNote,
+    evidenceFiles: form.evidenceFiles,
+  });
+
+  const check = validateUpdate(toInput(), { existing: state.updates });
+  const problems = Object.values(check.errors);
+
+  const submit = async () => {
+    if (problems.length) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const saved = await actions.createUpdate(toInput());
+      // Field officers submit straight into the review queue.
+      await actions.setPublicationStatus('update', saved.id, 'Review').catch(() => {});
+      setSubmittedId(saved.id);
+      setStep('success');
+    } catch (e) {
+      setSubmitError(errorMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const myUpdates = state.updates.filter((u) => u.createdBy === user?.name);
+  const myThisMonth = myUpdates.filter((u) => u.reportingMonth === thisMonthIso());
 
   const totalSteps = 4;
   const stepIndex = { step1: 0, step2: 1, step3: 2, step4: 3 }[step as string] ?? 0;
@@ -237,16 +330,29 @@ export function MobileUpdateApp() {
           <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 24 }}>
             Submit your monthly project progress report for review and publication.
           </div>
-          <MobileBtn onClick={() => setStep('select-project')}>
-            <FileText size={18} /> Submit Monthly Update <ChevronRight size={18} />
-          </MobileBtn>
+          {!can('create:update') ? (
+            <div style={{ padding: '12px 14px', background: 'var(--amber-100)', borderRadius: 10, fontSize: 13 }}>
+              Your role ({user?.role}) cannot submit monthly updates. Sign in as a Data Entry officer to use this app.
+            </div>
+          ) : (
+            <MobileBtn onClick={() => { setForm({ ...EMPTY, reportingMonth: thisMonthIso() }); setStep('select-project'); }}>
+              <FileText size={18} /> Submit Monthly Update <ChevronRight size={18} />
+            </MobileBtn>
+          )}
+          {savedDraft && savedDraft.form.projectId && can('create:update') && (
+            <div style={{ marginTop: 12 }}>
+              <MobileBtn variant="ghost" onClick={() => { setForm({ ...EMPTY, ...savedDraft.form }); setStep(savedDraft.step); setSavedDraft(null); }}>
+                Continue saved draft ({savedDraft.form.projectId})
+              </MobileBtn>
+            </div>
+          )}
 
           {/* Quick links */}
           <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 1, border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
             {[
-              { label: 'My Projects', sub: `${mockProjects.length} assigned` },
-              { label: 'Draft Updates', sub: 'None saved' },
-              { label: 'Submitted this month', sub: '1 pending review' },
+              { label: 'Projects', sub: `${projects.length} in the register` },
+              { label: 'My draft updates', sub: `${myUpdates.filter((u) => u.publicationStatus === 'Draft').length} not yet submitted` },
+              { label: 'Submitted this month', sub: `${myThisMonth.length} · ${myThisMonth.filter((u) => u.publicationStatus === 'Review').length} pending review` },
             ].map(({ label, sub }) => (
               <div key={label} style={{ padding: '14px 16px', background: 'var(--bg-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
@@ -272,13 +378,13 @@ export function MobileUpdateApp() {
             Choose the project you are reporting on:
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {mockProjects.map((p) => {
-              const ver = mockVerifications.filter((v) => v.projectId === p.id).sort((a, b) => b.verificationDate.localeCompare(a.verificationDate))[0];
+            {projects.map((p) => {
+              const ver = latestVerification(p.id);
               const verColor = ver?.result === 'Verified' ? 'var(--green-500)' : ver?.result === 'Partly Verified' ? 'var(--amber-500)' : ver?.result === 'Not Verified' ? 'var(--red-500)' : 'var(--n-400)';
               return (
                 <button
                   key={p.id}
-                  onClick={() => { set('projectId', p.id); setStep('step1'); }}
+                  onClick={() => pickProject(p.id)}
                   style={{
                     width: '100%', textAlign: 'left', padding: '14px 14px',
                     border: form.projectId === p.id ? '2px solid var(--a-500)' : '1.5px solid var(--border)',
@@ -325,6 +431,9 @@ export function MobileUpdateApp() {
             value={form.reportingMonth}
             onChange={(v) => set('reportingMonth', v)}
           />
+          {check.errors.reportingMonth && (
+            <div style={{ fontSize: 12, color: 'var(--red-500)', marginTop: -10, marginBottom: 12 }}>{check.errors.reportingMonth}</div>
+          )}
           <MobileTextarea
             label="Activities Completed"
             value={form.activitiesCompleted}
@@ -341,7 +450,7 @@ export function MobileUpdateApp() {
           />
         </div>
         <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', background: 'var(--bg-card)' }}>
-          <MobileBtn onClick={() => setStep('step2')} disabled={!form.activitiesCompleted || !form.mainResult}>
+          <MobileBtn onClick={() => setStep('step2')} disabled={!form.activitiesCompleted || !form.mainResult || !!check.errors.reportingMonth}>
             Next <ChevronRight size={18} />
           </MobileBtn>
         </div>
@@ -357,6 +466,16 @@ export function MobileUpdateApp() {
         <div style={bodyStyle}>
           <StatusPicker value={form.currentStatus} onChange={(v) => set('currentStatus', v)} />
           <ProgressPicker value={form.progressPercent} onChange={(v) => set('progressPercent', v)} />
+          {check.warnings.progressPercent && (
+            <div style={{ fontSize: 12, color: 'var(--amber-700)', marginTop: -8, marginBottom: 12 }}>{check.warnings.progressPercent}</div>
+          )}
+          <MobileInput
+            label="Amount Released to Date (NGN)"
+            type="number"
+            value={form.amountReleasedToDate}
+            onChange={(v) => set('amountReleasedToDate', v)}
+            placeholder="e.g. 35000000"
+          />
           <MobileInput
             label="Amount Spent to Date (NGN)"
             type="number"
@@ -440,16 +559,7 @@ export function MobileUpdateApp() {
             Attach photos or documents to support your report. Evidence enables faster verification.
           </div>
 
-          {/* Mock photo upload button */}
-          <button style={{
-            width: '100%', minHeight: 100, border: '2px dashed var(--border)', borderRadius: 12,
-            background: 'var(--bg-card)', color: 'var(--text-secondary)', cursor: 'pointer',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 16,
-          }}>
-            <Camera size={28} style={{ color: 'var(--n-400)' }} />
-            <span style={{ fontSize: 14 }}>Tap to add photos</span>
-            <span style={{ fontSize: 12 }}>JPG, PNG · max 10MB each</span>
-          </button>
+          <EvidenceUpload value={form.evidenceFiles} onChange={(files) => set('evidenceFiles', files)} onBusyChange={setUploading} label="Photos or documents" />
 
           <MobileTextarea
             label="Evidence Note / Reference"
@@ -480,7 +590,7 @@ export function MobileUpdateApp() {
           </div>
         </div>
         <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', background: 'var(--bg-card)' }}>
-          <MobileBtn onClick={() => setStep('review')}>
+          <MobileBtn onClick={() => setStep('review')} disabled={uploading}>
             Review & Submit <ChevronRight size={18} />
           </MobileBtn>
         </div>
@@ -505,11 +615,12 @@ export function MobileUpdateApp() {
             { label: 'Main Result', value: form.mainResult },
             { label: 'Status', value: form.currentStatus },
             { label: 'Progress', value: `${form.progressPercent}%` },
+            { label: 'Amount Released', value: form.amountReleasedToDate ? `₦${Number(form.amountReleasedToDate).toLocaleString('en-NG')}` : '—' },
             { label: 'Amount Spent', value: form.amountSpentToDate ? `₦${Number(form.amountSpentToDate).toLocaleString('en-NG')}` : '—' },
             { label: 'People Reached', value: form.peopleReached || '0' },
             { label: 'Main Challenge', value: form.mainChallenge || '—' },
             { label: 'Next Action', value: form.nextAction || '—' },
-            { label: 'Evidence', value: form.evidenceNote || 'None attached' },
+            { label: 'Evidence', value: [form.evidenceNote, ...form.evidenceFiles.map((f) => f.name)].filter(Boolean).join(', ') || 'None attached' },
           ].map(({ label, value }) => (
             <div key={label} style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
               <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
@@ -518,8 +629,13 @@ export function MobileUpdateApp() {
           ))}
         </div>
         <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', background: 'var(--bg-card)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <MobileBtn onClick={() => setStep('success')}>
-            <Check size={18} /> Submit Update
+          {(problems.length > 0 || submitError) && (
+            <div style={{ padding: '10px 12px', background: 'var(--red-100)', color: 'var(--red-700)', borderRadius: 8, fontSize: 13 }}>
+              {submitError ?? problems.join(' · ')}
+            </div>
+          )}
+          <MobileBtn onClick={submit} disabled={submitting || problems.length > 0}>
+            <Check size={18} /> {submitting ? 'Submitting…' : 'Submit Update'}
           </MobileBtn>
           <MobileBtn variant="ghost" onClick={() => setStep('step1')}>
             Edit
@@ -543,7 +659,7 @@ export function MobileUpdateApp() {
         <div>
           <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 22 }}>Update Submitted!</div>
           <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 8, lineHeight: 1.6 }}>
-            Your monthly update for <strong>{selectedProject?.name}</strong> has been submitted for review. It will appear as <em>self-reported</em> until verified by a field verifier.
+            Your monthly update <strong>{submittedId}</strong> for <strong>{selectedProject?.name}</strong> has been submitted for review. It will appear as <em>self-reported</em> until verified by a field verifier.
           </div>
         </div>
         <div style={{ padding: '12px 14px', background: 'var(--n-100)', borderRadius: 10, fontSize: 12, color: 'var(--text-secondary)', textAlign: 'left', width: '100%' }}>

@@ -1,102 +1,61 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import type { UserRole } from '../types';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { User } from '../types';
+import { api } from '../services';
+import { getToken } from '../services/session';
+import { roleCan, type Action } from '../auth/permissions';
 
-interface AuthUser {
-  name: string;
-  role: UserRole;
-  email: string;
-}
+export type { Action } from '../auth/permissions';
 
 interface AuthCtx {
-  user: AuthUser | null;
-  login: (user: AuthUser) => void;
-  logout: () => void;
+  user: User | null;
+  /** True while an existing session token is being checked on page load. */
+  restoring: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
   can: (action: Action) => boolean;
+  /** Called by the data layer when the server says the session is no longer valid. */
+  sessionExpired: () => void;
 }
-
-export type Action =
-  | 'create:project' | 'edit:project' | 'delete:project'
-  | 'create:update' | 'edit:update'
-  | 'create:verification' | 'edit:verification'
-  | 'create:feedback' | 'edit:feedback'
-  | 'create:commitment' | 'edit:commitment'
-  | 'workflow:approve' | 'workflow:reject' | 'workflow:publish' | 'workflow:submit-review'
-  | 'view:internal' | 'view:safeguarding-admin'
-  | 'export:data';
-
-const PERMISSIONS: Record<UserRole, Action[]> = {
-  Administrator: [
-    'create:project', 'edit:project', 'delete:project',
-    'create:update', 'edit:update',
-    'create:verification', 'edit:verification',
-    'create:feedback', 'edit:feedback',
-    'create:commitment', 'edit:commitment',
-    'workflow:approve', 'workflow:reject', 'workflow:publish', 'workflow:submit-review',
-    'view:internal', 'view:safeguarding-admin',
-    'export:data',
-  ],
-  'Data Entry': [
-    'create:project', 'edit:project',
-    'create:update', 'edit:update',
-    'create:feedback', 'edit:feedback',
-    'create:commitment', 'edit:commitment',
-    'workflow:submit-review',
-    'view:internal',
-    'export:data',
-  ],
-  Verifier: [
-    'create:verification', 'edit:verification',
-    'workflow:submit-review',
-    'view:internal',
-  ],
-  Approver: [
-    'workflow:approve', 'workflow:reject', 'workflow:publish', 'workflow:submit-review',
-    'view:internal',
-    'export:data',
-  ],
-  'Community Focal': [
-    'create:feedback', 'edit:feedback',
-    'view:internal',
-  ],
-  'Advocacy Lead': [
-    'create:commitment', 'edit:commitment',
-    'workflow:submit-review',
-    'view:internal',
-    'export:data',
-  ],
-  'Public User': [],
-};
 
 const Ctx = createContext<AuthCtx>({
   user: null,
-  login: () => {},
-  logout: () => {},
+  restoring: false,
+  login: async () => {},
+  logout: async () => {},
   can: () => false,
+  sessionExpired: () => {},
 });
 
-const KEY = 'gdi-auth-user';
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(() => {
-    try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; }
-  });
+  const [user, setUser] = useState<User | null>(null);
+  const [restoring, setRestoring] = useState(() => !!getToken());
 
-  const login = (u: AuthUser) => {
-    setUser(u);
-    localStorage.setItem(KEY, JSON.stringify(u));
-  };
+  useEffect(() => {
+    if (!getToken()) return;
+    let cancelled = false;
+    api.auth.me()
+      .then(u => { if (!cancelled) setUser(u); })
+      .catch(() => { /* token invalid or expired — show sign-in */ })
+      .finally(() => { if (!cancelled) setRestoring(false); });
+    return () => { cancelled = true; };
+  }, []);
 
-  const logout = () => {
+  const login = useCallback(async (email: string, password: string) => {
+    const session = await api.auth.login(email, password);
+    setUser(session.user);
+  }, []);
+
+  const logout = useCallback(async () => {
+    await api.auth.logout().catch(() => {});
     setUser(null);
-    localStorage.removeItem(KEY);
-  };
+  }, []);
 
-  const can = (action: Action) => {
-    if (!user) return false;
-    return PERMISSIONS[user.role]?.includes(action) ?? false;
-  };
+  const sessionExpired = useCallback(() => setUser(null), []);
 
-  return <Ctx.Provider value={{ user, login, logout, can }}>{children}</Ctx.Provider>;
+  const can = useCallback((action: Action) => roleCan(user?.role, action), [user]);
+
+  const value = useMemo(() => ({ user, restoring, login, logout, can, sessionExpired }), [user, restoring, login, logout, can, sessionExpired]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() { return useContext(Ctx); }

@@ -73,7 +73,7 @@ export function MobileAppDemo() {
               <li>Field officers submitting progress reports from site</li>
               <li>LGA focal persons updating projects during community visits</li>
               <li>Low-bandwidth, one-handed operation on Android phones</li>
-              <li>Offline-ready architecture (Phase 2)</li>
+              <li>Draft kept on the phone after every step if signal drops (full offline sync is Phase 2)</li>
             </ul>
           </div>
 
@@ -110,7 +110,9 @@ export function MobileAppDemo() {
           <div className="card">
             <div className="card-title">Backend integration note</div>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              This demo submits to a mock handler. In production:
+              Submissions are real: they go through the service layer as{' '}
+              <code style={{ background: 'var(--n-100)', padding: '2px 6px', borderRadius: 4 }}>api.updates.create</code>,
+              land in the Monthly Updates list and go straight to the Review queue. With the mock backend they are saved in this browser; with a real backend they are sent as
               <br /><br />
               <code style={{ background: 'var(--n-100)', padding: '2px 6px', borderRadius: 4 }}>POST /api/updates</code>
               <br />

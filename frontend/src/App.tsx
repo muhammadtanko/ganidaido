@@ -1,11 +1,14 @@
 import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
-import { LayoutDashboard, FolderOpen, ClipboardList, ShieldCheck, MessageSquare, Handshake, Smartphone, Globe, ClipboardCheck } from 'lucide-react';
-import { Sidebar } from './components/layout/Sidebar';
+import { Sidebar, useNavItems } from './components/layout/Sidebar';
+import { RequirePermission, DataStatus } from './components/layout/Guards';
 import { ThemeProvider, ThemeToggle } from './components/ui/ThemeToggle';
+import { ToastProvider } from './components/ui/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataStoreProvider } from './store/DataStore';
 import { Dashboard } from './views/Dashboard';
 import { PublicDashboard } from './views/Dashboard/PublicDashboard';
+import { PublicLayout } from './views/Public/PublicLayout';
+import { PublicProjectDetail } from './views/Public/PublicProjectDetail';
 import { Projects } from './views/Projects';
 import { ProjectDetail } from './views/Projects/ProjectDetail';
 import { Updates } from './views/Updates';
@@ -14,59 +17,31 @@ import { FeedbackList } from './views/Feedback';
 import { CommitmentsList } from './views/Commitments';
 import { MobileAppDemo } from './views/MobileApp';
 import { AuditLog } from './views/AuditLog';
+import { ReviewQueue } from './views/Review';
+import { SafeguardingRegister } from './views/Safeguarding';
+import { AdminSettings } from './views/Admin';
 import LoginScreen from './views/Auth/LoginScreen';
 
-const mobileNavItems = [
-  { to: '/', icon: LayoutDashboard, end: true },
-  { to: '/projects', icon: FolderOpen },
-  { to: '/updates', icon: ClipboardList },
-  { to: '/verification', icon: ShieldCheck },
-  { to: '/feedback', icon: MessageSquare },
-  { to: '/commitments', icon: Handshake },
-  { to: '/mobile', icon: Smartphone },
-  { to: '/public', icon: Globe },
-];
-
 function MobileNav() {
+  const items = useNavItems().flatMap(s => s.items).filter(i => i.to !== '/public');
   return (
-    <div style={{
-      display: 'none',
-      position: 'fixed',
-      bottom: 0,
-      left: 0,
-      right: 0,
-      background: 'var(--bg-card)',
-      borderTop: '1px solid var(--border)',
-      zIndex: 50,
-    }}
-    className="mobile-bottomnav">
+    <nav className="mobile-bottomnav" aria-label="Main">
       <div style={{ display: 'flex', overflowX: 'auto', padding: '8px 4px 12px' }}>
-        {mobileNavItems.map(({ to, icon: Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            style={({ isActive }) => ({
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              padding: '4px 10px',
-              color: isActive ? 'var(--a-500)' : 'var(--text-secondary)',
-              textDecoration: 'none',
-              flexShrink: 0,
-            })}
-          >
+        {items.map(({ to, icon: Icon, end, label }) => (
+          <NavLink key={to} to={to} end={end} aria-label={label} className={({ isActive }) => `mobile-nav-link${isActive ? ' active' : ''}`}>
             <Icon size={22} />
+            <span>{label.split(' ')[0]}</span>
           </NavLink>
         ))}
       </div>
-    </div>
+    </nav>
   );
 }
 
-function AppShell() {
-  const { user, logout } = useAuth();
+function StaffApp() {
+  const { user, logout, restoring } = useAuth();
 
+  if (restoring) return <div className="splash">Gani da Ido…</div>;
   if (!user) return <LoginScreen />;
 
   return (
@@ -74,14 +49,14 @@ function AppShell() {
       <Sidebar onLogout={logout} />
       <main className="main-content">
         <div className="topbar">
-          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 15, flex: 1 }}>
-            Gani da Ido
-          </div>
+          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 15, flex: 1 }}>Gani da Ido</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{user.name} · {user.role}</span>
             <ThemeToggle compact />
+            <button className="btn btn-ghost btn-sm" onClick={logout}>Sign out</button>
           </div>
         </div>
+        <DataStatus />
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/projects" element={<Projects />} />
@@ -90,9 +65,11 @@ function AppShell() {
           <Route path="/verification" element={<VerificationList />} />
           <Route path="/feedback" element={<FeedbackList />} />
           <Route path="/commitments" element={<CommitmentsList />} />
-          <Route path="/mobile" element={<MobileAppDemo />} />
-          <Route path="/public" element={<PublicDashboard />} />
-          <Route path="/audit" element={<AuditLog />} />
+          <Route path="/review" element={<ReviewQueue />} />
+          <Route path="/safeguarding" element={<RequirePermission action="view:safeguarding-admin"><SafeguardingRegister /></RequirePermission>} />
+          <Route path="/audit" element={<RequirePermission action="view:audit"><AuditLog /></RequirePermission>} />
+          <Route path="/admin" element={<RequirePermission action="manage:users"><AdminSettings /></RequirePermission>} />
+          <Route path="/mobile" element={<RequirePermission action="create:update"><MobileAppDemo /></RequirePermission>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -104,13 +81,22 @@ function AppShell() {
 export function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <DataStoreProvider>
-          <BrowserRouter>
-            <AppShell />
-          </BrowserRouter>
-        </DataStoreProvider>
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <DataStoreProvider>
+            <BrowserRouter>
+              <Routes>
+                {/* Public site — no sign-in, published data only */}
+                <Route path="/public" element={<PublicLayout />}>
+                  <Route index element={<PublicDashboard />} />
+                  <Route path="projects/:id" element={<PublicProjectDetail />} />
+                </Route>
+                <Route path="/*" element={<StaffApp />} />
+              </Routes>
+            </BrowserRouter>
+          </DataStoreProvider>
+        </AuthProvider>
+      </ToastProvider>
     </ThemeProvider>
   );
 }

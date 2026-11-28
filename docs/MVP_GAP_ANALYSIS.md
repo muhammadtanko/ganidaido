@@ -1,8 +1,15 @@
 # MVP Gap Analysis — Built vs. Developer TOR
 
-**Status:** Draft v1.0
-**Compares:** `app/` (current Vite/React implementation) against `docs/...Developer TOR (1).xlsx` and `docs/PRD.md` §10 MVP scope.
-**Bottom line:** What exists today is a **read-only, mock-data clickable prototype** covering all six module *views* and the full visual/design-system language. It is a strong front-end skeleton, but it has **no backend, no data persistence, no authentication/RBAC, no write paths, and none of the TOR's hard business-rule enforcement** — all of which are MVP-gating, not Phase 2, per the PRD.
+**Status:** v2.0 — 23 Nov 2026 (replaces v1.0, which described the earlier read-only prototype in `app/`)
+**Compares:** `frontend/` (Vite + React + TypeScript) against the Developer TOR workbook (`docs/Copy of e-CAPH Gani da Ido Accountability Tracker Prototypeand Developer TOR (1).xlsx`) and `docs/PRD.md` §10 MVP scope.
+
+**Bottom line:** All 14 PRD MVP features are built and working in the frontend. They run against a **mock backend inside the service layer**, which enforces roles, validation, the workflow and the audit log the way the real server must. The app is complete as a working, demonstrable MVP. It is **not yet production-ready**, because there is no real backend. Data lives in each user's browser, sign-in is demo-only, and nothing is shared between users or devices. The backend is now the single largest gap, and its contract is written (`docs/API_CONTRACT.md`).
+
+**Status key used below:**
+- 🟢 **Done** — works end to end in the frontend; a real backend only has to persist it.
+- 🟡 **Frontend done, needs backend** — the UI and rules exist, but the guarantee only holds once the server enforces it.
+- 🔴 **Not done.**
+- ⏸ **Deferred** to Phase 2 per PRD §10.
 
 ---
 
@@ -10,112 +17,119 @@
 
 | Area | Current state |
 |---|---|
-| Stack | Vite + React 19 + TypeScript, React Router, no backend/server, no database |
-| Data | 100% static mock arrays in `src/data/mock/*.ts` — hardcoded sample records, not persisted anywhere |
-| Service layer | `src/services/index.ts` has a `VITE_USE_MOCK` flag and real-API stubs (`fetch` GET calls only) — **no backend exists to point it at**, and no POST/PUT/PATCH functions are defined at all |
-| Views built | Dashboard, Public Dashboard, Project Register (list + detail), Monthly Updates (list), Field Verification (list), Community Feedback (list), Commitments (list), Mobile Update wizard (demo only) |
-| Forms | **None that persist data.** The Mobile Update wizard collects input in local component state and on "Submit" simply navigates to a static success screen — nothing is saved, posted, or added to any list |
-| Auth / Login | None. No login screen, no session, no user identity anywhere in the app |
-| Roles / RBAC | `UserRole` type exists in `types/index.ts` but is **never used** — no role switcher, no permission gating, no route protection. Every visitor sees every internal screen |
-| File/evidence upload | None. `evidenceReference` is rendered as a filename string from mock data; there is no `<input type="file">` anywhere in the codebase |
-| Export (Excel/PDF) | None. No export/download/print logic anywhere in the codebase |
-| Publication workflow | Status badge renders Draft/Review/Approved/Published/Rejected visually, but there is **no action to move a record between these states** — it's a label, not a workflow |
-| Business-rule enforcement | None enforced, because there is no write path to enforce rules on (see §3) |
-| Design system | Implemented faithfully — tokens, type scale, badges, colors match `DESIGN_SYSTEM.md` |
-| Offline/low-bandwidth | Explicitly labeled "Phase 2" inside the Mobile demo screen itself |
-| Localization (Hausa) | Not implemented; no i18n layer, strings are hardcoded English |
+| Stack | Vite + React 19 + TypeScript, React Router. Export libraries (`write-excel-file`, `jspdf`) load only when someone exports |
+| Service layer | `src/services/contract.ts` defines one `Api` interface. `services/mock/` (in-browser backend) and `services/http.ts` (REST client) both implement it. `VITE_USE_MOCK=false` + `VITE_API_BASE_URL` switches the app to the real API with no view changes. Mock data is tree-shaken out of real-API builds |
+| Data persistence | Mock backend: records in localStorage, uploaded files in IndexedDB. Survives reload, but **only in that browser** |
+| Authentication | Email + password sign-in, session token restored on reload, sign-out. Mock accepts the demo accounts with password `demo`; deactivated users are refused |
+| Roles / RBAC | One permission table (`src/auth/permissions.ts`) used by the UI (hides controls, guards routes) **and** by the mock backend (rejects calls with 403) |
+| Write paths | Create/edit for projects, monthly updates, verifications, feedback and commitments. Project delete is restricted to Draft/Rejected projects with no linked records |
+| Validation | `src/validation/` implements the Data Specification rules, shared by forms (live errors and warnings) and the mock backend (422 with field errors) |
+| Publication workflow | Draft → Review → Approved → Published, plus Rejected and Unpublish, on all five record types. Review Queue page. Rejecting or unpublishing requires a reason |
+| Evidence | Upload (type/size checked) with automatic EXIF/GPS stripping for photos, attached to updates, verifications, feedback and commitments. Files open from the record detail |
+| Export | Excel, PDF and CSV on every list, the audit log and the public summary |
+| Audit log | Every sign-in, change (with field-level before/after), workflow decision, upload and safeguarding-register view. Per-record history. Admin only |
+| Public site | `/public`, no sign-in. Published, sanitised data only, served from separate public endpoints. Includes project detail pages |
+| Design system | Faithful to `DESIGN_SYSTEM.md`; light/dark; responsive down to phone width |
+| Offline | Mobile field app keeps an in-progress draft on the phone. No offline sync |
+| Localization | English only; strings are hardcoded (no translation layer) |
 
 ---
 
-## 2. Gap vs. Developer TOR (§4–§14 of the TOR sheet)
+## 2. Gap vs. Developer TOR (§4–§14)
 
-| TOR Requirement | Status | Gap |
+| TOR requirement | Status | Notes |
 |---|---|---|
-| §4 Project register module | 🟡 Partial | Read-only list/detail view built; **no create/edit form** — cannot actually register a new project |
-| §4 Monthly progress reporting module | 🟡 Partial | Read-only list built; mobile wizard is a **non-functional demo** — no real submission |
-| §4 Field verification module | 🟡 Partial | Read-only list built; **no verifier workflow to create a verification record or attach evidence** |
-| §4 Community feedback & referral module | 🟡 Partial | Read-only list built (safeguarding filtered from list, correctly); **no intake form, no referral/assignment workflow** |
-| §4 Stakeholder commitment tracking | 🟡 Partial | Read-only list built; **no form to log a new commitment or record follow-up/closure** |
-| §4 Simple dashboards | 🟢 Done | Internal + public dashboard built with stats, filters |
-| §4 Downloadable Excel/PDF reports | 🔴 Missing | No export functionality exists |
-| §4 Document/photo reference | 🔴 Missing | No upload capability; evidence is a text string only |
-| §4 Filters by sector/type/LGA/status/period | 🟢 Done | Implemented on all list views |
-| §5 Required user roles (Admin/Data Entry/Verifier/Approver/Public) | 🔴 Missing | Type defined but **completely unused** — no login, no role-based UI or data restriction |
-| §6 Unique project ID enforcement | 🔴 Missing | No create form exists to enforce this against |
-| §6 Distinct estimated/released/spent fields | 🟢 Done (display only) | Fields modeled correctly in types/mock data; not yet enforceable since there's no entry form |
-| §6 No "Verified" without evidence + record | 🔴 Missing | No verification-creation flow exists to enforce this rule on |
-| §6 No commitment "Completed" without closure evidence | 🔴 Missing | No commitment-creation/closure flow exists to enforce this rule on |
-| §6 Safeguarding never public | 🟢 Done | Correctly filtered in `services/index.ts getFeedback()` |
-| §9 Reporting/dashboard requirements | 🟢 Done | Totals, breakdowns, filters match spec |
-| §10 Data protection: role-based access, activity logs, backups, consent controls | 🔴 Missing | No auth, no logs, no backend to back up, no consent capture UI |
-| §11 Accessibility/mobile-first/plain English | 🟢 Done | Design system + components follow this |
-| §11 Offline/save-and-sync | 🔴 Missing (explicitly deferred) | Labeled Phase 2 in-app |
-| §11 Hausa-language readiness | 🔴 Missing | No i18n scaffolding yet |
+| §4 Project register module | 🟢 Done | Create/edit/delete, auto ID, search and filters, detail page with all linked records |
+| §4 Monthly progress reporting module | 🟢 Done | Desktop form plus mobile field app, both persisting. One per project/month, versioned resubmission, cumulative figures prefilled |
+| §4 Field verification module | 🟢 Done | Create/edit with evidence enforcement; shows claimed vs. observed progress |
+| §4 Community feedback & referral module | 🟢 Done | Intake, assignment, referral and closure; consent capture (default No); safeguarding routed to a restricted register |
+| §4 Stakeholder commitment tracking | 🟢 Done | Create, follow-up (versioned), overdue detection, closure-evidence enforcement |
+| §4 Simple dashboards | 🟢 Done | Internal (filters, by status/sector/type/LGA, needs-attention panel) and public |
+| §4 Downloadable Excel/PDF reports | 🟢 Done | Excel, PDF and CSV for authorised roles; public summary download for everyone |
+| §4 Document/photo reference | 🟡 Needs backend | Works now; files sit in browser storage until a server stores them |
+| §4 Filters by sector/type/LGA/status/period | 🟢 Done | Period (from/to month) filter on updates, verifications, feedback and commitments |
+| §5 User roles (Admin / Data Entry / Verifier / Approver / Public) | 🟡 Needs backend | All roles enforced in UI and mock; the server must enforce the same table |
+| §6 Unique project ID | 🟢 Done | Generated from sector (`GDI-HLT-004`), immutable |
+| §6 Distinct estimated / released / spent | 🟢 Done | Separate fields; warnings when spent > released or released > cost |
+| §6 No "Verified" without evidence + record | 🟢 Done | Blocked in the form and by the service |
+| §6 No commitment "Completed" without closure evidence | 🟢 Done | Blocked in the form and by the service |
+| §6 Safeguarding never public | 🟡 Needs backend | Excluded from every list, export, aggregate and public endpoint in the mock; must be enforced server-side |
+| §9 Reporting/dashboard requirements | 🟢 Done | |
+| §10 Data protection: RBAC, activity logs, backups, consent controls | 🟡 Partial | RBAC, audit log and consent capture done. Backups and a password policy are backend work |
+| §11 Accessibility / mobile-first / plain English | 🟢 Done | Labelled fields, keyboard-usable dialogs, large touch targets, no horizontal scroll at 390px |
+| §11 Offline / save-and-sync | ⏸ Deferred | Draft autosave in the mobile app only |
+| §11 Hausa-language readiness | 🔴 Not done | No translation layer yet (see §4) |
 
 ---
 
-## 3. Gap vs. PRD §10 MVP table (the 14 "must-have" items)
+## 3. Gap vs. PRD §10 MVP table (14 must-haves)
 
-| # | PRD MVP Feature | Status | Notes |
+| # | PRD MVP feature | Status | Notes |
 |---|---|---|---|
-| 1 | Project Register module (full CRUD) | 🔴 **Not done** | List/detail only — **no Create, Update, or Delete** |
-| 2 | Monthly Progress Reporting module | 🔴 **Not done** | List only; wizard is a non-persisting demo |
-| 3 | Field Verification module w/ evidence enforcement | 🔴 **Not done** | List only; no creation flow, so the enforcement rule has nothing to attach to |
-| 4 | Community Feedback module w/ safeguarding restriction & consent | 🟡 **Partial** | Safeguarding filtering logic works at the read layer; no intake form or consent-capture UI |
-| 5 | Commitment Tracker w/ closure-evidence enforcement | 🔴 **Not done** | List only; no creation/closure flow |
-| 6 | Role-based access control | 🔴 **Not done** | No auth system at all |
-| 7 | Publication workflow (Draft→Review→Approved→Published/Rejected) | 🔴 **Not done** | Status is a static display badge, not an actionable workflow |
-| 8 | Internal dashboard | 🟢 **Done** | |
-| 9 | Public dashboard | 🟢 **Done** | |
-| 10 | Filters (sector/type/LGA/status/period) | 🟢 **Done** | |
-| 11 | Evidence/document upload | 🔴 **Not done** | No file input anywhere |
-| 12 | Excel/PDF export | 🔴 **Not done** | No export logic |
-| 13 | Audit log (Created/Updated By) | 🔴 **Not done** | Fields exist in types (`createdBy`, `createdAt`, `updatedAt`) but are never populated or displayed from real user actions |
-| 14 | Mobile-responsive UI, plain-English forms | 🟢 **Done** | Responsive layout + mobile nav implemented |
+| 1 | Project Register (full CRUD, unique ID, dropdowns) | 🟢 Done | |
+| 2 | Monthly Progress Reporting | 🟢 Done | Approval copies figures to the project register |
+| 3 | Field Verification with evidence enforcement | 🟢 Done | An approved "Verified" result marks that project's updates as verified |
+| 4 | Community Feedback with safeguarding restriction & consent | 🟢 Done | Safeguarding category is sticky and can never be published |
+| 5 | Commitment Tracker with closure-evidence enforcement | 🟢 Done | |
+| 6 | Role-based access control | 🟡 Needs backend | |
+| 7 | Publication workflow | 🟢 Done | Editing an Approved/Published record returns it to Review |
+| 8 | Internal dashboard | 🟢 Done | |
+| 9 | Public dashboard | 🟢 Done | Plus public project detail pages |
+| 10 | Filters (sector/type/LGA/status/period) | 🟢 Done | |
+| 11 | Evidence/document upload | 🟡 Needs backend | File storage |
+| 12 | Excel/PDF export | 🟢 Done | |
+| 13 | Audit log (Created/Updated By) | 🟡 Needs backend | Must be append-only on the server |
+| 14 | Mobile-responsive UI, plain-English forms | 🟢 Done | |
 
-**Score: 5 of 14 MVP items fully done, 1 partial, 8 not started.** Everything "not started" is a write-path/backend concern — the entire read/display/visual layer of the MVP is essentially complete.
+**Score:**
+- Frontend: 14 of 14 built and working.
+- Production: 10 of 14 complete once data is persisted. The other 4 (RBAC, safeguarding enforcement, file storage, audit log) also depend on the server enforcing the same rules.
 
 ---
 
-## 4. Consolidated list — features yet to be developed
+## 4. What is still left
 
-### Blocking (nothing else in the MVP works correctly without these)
-1. **Backend API + database** — the service layer's real-API stubs have nowhere to call; this is the single largest gap.
-2. **Authentication & session management** — no login exists for any role.
-3. **Role-based access control** — enforce Admin / Data Entry / Verifier / Approver / Public per TOR §5, including hiding internal routes/data from Public Users and restricting write actions by role.
+### Blocking for production
+1. **Backend API + database** (`backend/` is empty). Build to `docs/API_CONTRACT.md`. The mock backend (`frontend/src/services/mock/index.ts`) is a working reference for every rule.
+2. **Real authentication:** password hashing and policy, invitation/reset emails, session expiry. The frontend already sends a Bearer token and returns to sign-in on a 401.
+3. **Server-side enforcement** of RBAC, validation, the safeguarding exclusion, the workflow rules and the cascades. Today the browser enforces these, which is fine for a demo but not trustworthy in production.
+4. **File storage** with signed URLs and server-side metadata stripping. The browser cleans photos; PDFs and videos arrive uncleaned and are flagged in the UI.
+5. **Backups and hosting** (TOR §10, PRD §13 open question).
 
-### Core MVP write paths (currently read-only lists only)
-4. **Create/Edit Project form** (Project Register) with unique-ID enforcement.
-5. **Create Monthly Update form** that actually persists (replace the non-functional mobile wizard with a real submission flow).
-6. **Create Field Verification form**, with the hard rule: cannot set result = "Verified" without an attached evidence reference.
-7. **Create Community Feedback intake form**, with consent capture (default No) and safeguarding-category auto-routing to a restricted workflow.
-8. **Create/Update Commitment form**, with the hard rule: cannot set status = "Completed" without closure evidence.
-9. **Publication workflow actions** — real Draft → Review → Approved → Published/Rejected transitions (currently just a static label), gated by Approver role.
+### Still open on the frontend
+6. **Translatable string layer for Hausa readiness.** PRD §9 asks that the architecture avoid hardcoded English even though Hausa copy isn't required for MVP. Strings are currently inline.
+7. **User guide and admin guide** (PRD §12 acceptance criteria). The developer docs exist (`frontend/README.md`, `docs/API_CONTRACT.md`); end-user docs do not.
+8. **Automated tests.** The flows were verified with a one-off browser script; there is no test suite in the repo.
 
-### Supporting MVP features
-10. **Evidence/document upload** — file input, type/size validation, storage, and retrieval; strip identifying metadata (e.g. image EXIF/GPS) before anything is published.
-11. **Excel/PDF export** for authorized roles.
-12. **Audit logging** — populate and surface `createdBy`/`updatedAt` from real authenticated actions, plus an activity log view for Admins.
-13. **Data validation layer** enforcing the Data Specification sheet's field-level rules (string lengths, required fields, non-negative currency, 0–100% progress, etc.) at the form level — not just typed in TypeScript interfaces.
-
-### Explicitly Phase 2 (per PRD §10 — not MVP gaps, listed for completeness)
-- Hausa-language UI / i18n layer
-- True offline-first save-and-sync
-- Automated media-metadata stripping pipeline
-- Advanced analytics/trend charts
+### Explicitly Phase 2 (PRD §10)
+- Hausa UI copy
+- True offline-first sync with conflict resolution
+- Fully automated media-metadata pipeline
+- Advanced analytics and trend charts
 - External government system integrations
 
 ---
 
-## 5. Recommended next build sequence
+## 5. Decisions to confirm with e-CAPH
 
-Given the "blocking" items above, the fastest path to a real MVP is:
+These were made during the build and can be changed:
 
-1. Stand up backend + database (schema should mirror `types/index.ts` + the Data Specification sheet 1:1).
-2. Add authentication + role-based route/action guards.
-3. Build the five create/edit forms (Project, Update, Verification, Feedback, Commitment), wiring each to the backend and enforcing the four hard business rules inline (unique ID, verified-needs-evidence, completed-needs-closure-evidence, safeguarding-never-public).
-4. Wire the publication workflow as real state transitions gated by Approver role.
-5. Add evidence upload, then export, then audit log surfacing — these depend on steps 1–3 being real.
+| Decision | Current behaviour | Alternative |
+|---|---|---|
+| Editing published data | Any edit to an Approved/Published record sends it back to Review, so a published project leaves the public site until re-approved | Keep the last published version visible while a new revision is reviewed |
+| Audit log access | Administrators only | Also give Approvers (M&E) read access |
+| Feedback on the public site | Category, status and public response only; the summary only with consent; never community or source | Show only aggregated counts |
+| Project figures | Copied from the latest *approved* monthly update | Copy on submission, or only after verification |
+| Separation of duties | The same person can create and approve a record (e.g. an Administrator) | Block approving your own records |
 
 ---
-*Source comparison: `app/src/**`, `docs/PRD.md` §10, and `docs/Copy of e-CAPH Gani da Ido Accountability Tracker Prototypeand Developer TOR (1).xlsx` (Developer TOR sheet).*
+
+## 6. Recommended next steps
+
+1. Confirm the §5 decisions with e-CAPH, since they affect the backend rules.
+2. Build the backend to `docs/API_CONTRACT.md`, then switch the frontend with `VITE_USE_MOCK=false`.
+3. Run UAT with e-CAPH and LGA users on the hosted build (PRD §11 stage 4).
+4. Add the translation layer and write the user and admin guides before pilot launch.
+
+---
+*Source comparison: `frontend/src/**`, `docs/PRD.md` §8–§12, and the Developer TOR workbook (Developer TOR, Data Specification and Lists sheets).*

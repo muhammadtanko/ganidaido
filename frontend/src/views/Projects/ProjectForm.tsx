@@ -1,161 +1,145 @@
-import { useState } from 'react';
 import { Modal } from '../../components/ui/Modal';
+import { Field, FormGrid, FormSection, FormFooter, NumberInput } from '../../components/ui/FormField';
+import { ReopenNotice } from '../../components/ui/ReopenNotice';
+import { useToast } from '../../components/ui/Toast';
 import { useDataStore } from '../../store/DataStore';
-import { useAuth } from '../../context/AuthContext';
-import type { Project, Sector, ProjectType, ProjectStatus } from '../../types';
+import { useRecordForm } from '../../hooks/useRecordForm';
+import { validateProject } from '../../validation';
+import { fmt } from '../../components/ui/Currency';
+import { SECTORS, PROJECT_TYPES, PROJECT_STATUSES } from '../../types';
+import type { Project, ProjectInput, Sector } from '../../types';
 
-const SECTORS: Sector[] = ['Education', 'Health', 'Environment', 'Social Protection'];
-const TYPES: ProjectType[] = ['Capital Project', 'Donor-Funded Project', 'Community-Supported Project'];
-const STATUSES: ProjectStatus[] = ['Not Started', 'Ongoing', 'Delayed', 'Completed', 'Abandoned', 'Stalled'];
-const LGAS = ['Chikun', 'Igabi', 'Kaduna North', 'Kaduna South', 'Kajuru', 'Kachia', 'Zaria'];
+const SECTOR_CODE: Record<Sector, string> = { Education: 'EDU', Health: 'HLT', Environment: 'ENV', 'Social Protection': 'SP' };
 
-interface Props {
-  project?: Project;
-  onClose: () => void;
+/** Preview only — the server assigns the real ID on save. */
+function previewId(sector: Sector, projects: Project[]) {
+  const prefix = `GDI-${SECTOR_CODE[sector]}-`;
+  const max = Math.max(0, ...projects.filter(p => p.id.startsWith(prefix)).map(p => parseInt(p.id.slice(prefix.length), 10) || 0));
+  return `${prefix}${String(max + 1).padStart(3, '0')}`;
 }
 
-function newId(projects: Project[]) {
-  const existing = new Set(projects.map(p => p.id));
-  let n = projects.length + 1;
-  let id = `GDI-${String(n).padStart(4, '0')}`;
-  while (existing.has(id)) { n++; id = `GDI-${String(n).padStart(4, '0')}`; }
-  return id;
+const BLANK: ProjectInput = {
+  name: '', shortDescription: '', sector: 'Education', projectType: 'Capital Project',
+  leadInstitution: '', funder: '', lga: '', ward: '',
+  estimatedCost: 0, amountReleased: 0, amountSpent: 0,
+  startDate: '', expectedEndDate: '', currentStatus: 'Not Started', progressPercent: 0,
+  primaryBeneficiaries: '', publicContact: '', sourceReference: '',
+};
+
+function toInput(p: Project): ProjectInput {
+  const { id: _id, createdBy: _cb, createdAt: _ca, updatedBy: _ub, updatedAt: _ua, publicationStatus: _ps, ...rest } = p;
+  return rest;
 }
 
-export function ProjectForm({ project, onClose }: Props) {
-  const { state, dispatch } = useDataStore();
-  const { user } = useAuth();
+export function ProjectForm({ project, onClose, onSaved }: { project?: Project; onClose: () => void; onSaved?: (p: Project) => void }) {
+  const { state, actions } = useDataStore();
+  const toast = useToast();
   const isEdit = !!project;
-
-  const [form, setForm] = useState<Partial<Project>>(project ?? {
-    publicationStatus: 'Draft', currentStatus: 'Not Started',
-    sector: 'Education', projectType: 'Capital Project',
-    estimatedCost: 0, amountReleased: 0, amountSpent: 0, progressPercent: 0,
-  });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  const set = (k: keyof Project, v: unknown) => setForm(f => ({ ...f, [k]: v }));
-
-  const validate = () => {
-    const e: Record<string, string> = {};
-    if (!form.name?.trim()) e.name = 'Project name is required';
-    if (!form.id?.trim() && !isEdit) e.id = 'Project ID is required';
-    if (!isEdit && state.projects.some(p => p.id === form.id)) e.id = 'This Project ID already exists';
-    if (!form.lga) e.lga = 'LGA is required';
-    if (!form.startDate) e.startDate = 'Start date is required';
-    if (!form.expectedEndDate) e.expectedEndDate = 'End date is required';
-    if ((form.progressPercent ?? 0) < 0 || (form.progressPercent ?? 0) > 100) e.progressPercent = 'Must be 0–100';
-    if ((form.estimatedCost ?? 0) < 0) e.estimatedCost = 'Cannot be negative';
-    if ((form.amountReleased ?? 0) < 0) e.amountReleased = 'Cannot be negative';
-    if ((form.amountSpent ?? 0) < 0) e.amountSpent = 'Cannot be negative';
-    return e;
-  };
-
-  const handleSubmit = () => {
-    const e = validate();
-    if (Object.keys(e).length) { setErrors(e); return; }
-    const now = new Date().toISOString();
-    if (isEdit) {
-      dispatch({ type: 'UPDATE_PROJECT', id: project!.id, patch: { ...form, updatedAt: now } as Partial<Project>, audit: { createdBy: user!.name, updatedAt: now, createdAt: now } });
-    } else {
-      const id = form.id || newId(state.projects);
-      dispatch({ type: 'CREATE_PROJECT', payload: { ...form, id, createdBy: user!.name, createdAt: now, updatedAt: now } as Project, audit: { createdBy: user!.name, createdAt: now } });
-    }
-    onClose();
-  };
-
-  const F = ({ label, name, required, error, children }: { label: string; name: string; required?: boolean; error?: string; children: React.ReactNode }) => (
-    <div style={{ marginBottom: 14 }}>
-      <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
-        {label}{required && <span style={{ color: 'var(--color-error)', marginLeft: 2 }}>*</span>}
-      </label>
-      {children}
-      {error && <span style={{ fontSize: 11, color: 'var(--color-error)' }}>{error}</span>}
-    </div>
+  const { form, set, errors, warnings, saving, formError, submit } = useRecordForm<ProjectInput>(
+    project ? toInput(project) : BLANK,
+    v => validateProject(v, { lgas: state.lgas }),
   );
 
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    let saved: Project | undefined;
+    const ok = await submit(async v => {
+      saved = isEdit ? await actions.updateProject(project!.id, v) : await actions.createProject(v);
+    });
+    if (ok && saved) {
+      toast(isEdit ? `Saved ${saved.id}` : `Registered ${saved.id} as a draft`);
+      onSaved?.(saved);
+      onClose();
+    }
+  };
+
   return (
-    <Modal title={isEdit ? 'Edit Project' : 'Register New Project'} onClose={onClose} wide>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
-        {!isEdit && (
-          <F label="Project ID" name="id" required error={errors.id}>
-            <input className="form-input" value={form.id ?? ''} onChange={e => set('id', e.target.value)} placeholder="e.g. GDI-EDU-009" />
-          </F>
-        )}
-        <F label="Project Name" name="name" required error={errors.name}>
-          <input className="form-input" value={form.name ?? ''} onChange={e => set('name', e.target.value)} style={{ gridColumn: isEdit ? undefined : 'span 1' }} />
-        </F>
-        <F label="Short Description" name="shortDescription">
-          <input className="form-input" value={form.shortDescription ?? ''} onChange={e => set('shortDescription', e.target.value)} />
-        </F>
-        <F label="Sector" name="sector" required>
-          <select className="form-input" value={form.sector} onChange={e => set('sector', e.target.value as Sector)}>
-            {SECTORS.map(s => <option key={s}>{s}</option>)}
-          </select>
-        </F>
-        <F label="Project Type" name="projectType" required>
-          <select className="form-input" value={form.projectType} onChange={e => set('projectType', e.target.value as ProjectType)}>
-            {TYPES.map(t => <option key={t}>{t}</option>)}
-          </select>
-        </F>
-        <F label="Lead Institution" name="leadInstitution">
-          <input className="form-input" value={form.leadInstitution ?? ''} onChange={e => set('leadInstitution', e.target.value)} />
-        </F>
-        <F label="Funder" name="funder">
-          <input className="form-input" value={form.funder ?? ''} onChange={e => set('funder', e.target.value)} />
-        </F>
-        <F label="LGA" name="lga" required error={errors.lga}>
-          <select className="form-input" value={form.lga ?? ''} onChange={e => set('lga', e.target.value)}>
-            <option value="">Select LGA</option>
-            {LGAS.map(l => <option key={l}>{l}</option>)}
-          </select>
-        </F>
-        <F label="Ward" name="ward">
-          <input className="form-input" value={form.ward ?? ''} onChange={e => set('ward', e.target.value)} />
-        </F>
-        <F label="Estimated Cost (₦)" name="estimatedCost" error={errors.estimatedCost}>
-          <input className="form-input" type="number" min={0} value={form.estimatedCost ?? 0} onChange={e => set('estimatedCost', Number(e.target.value))} />
-        </F>
-        <F label="Amount Released (₦)" name="amountReleased" error={errors.amountReleased}>
-          <input className="form-input" type="number" min={0} value={form.amountReleased ?? 0} onChange={e => set('amountReleased', Number(e.target.value))} />
-        </F>
-        <F label="Amount Spent (₦)" name="amountSpent" error={errors.amountSpent}>
-          <input className="form-input" type="number" min={0} value={form.amountSpent ?? 0} onChange={e => set('amountSpent', Number(e.target.value))} />
-        </F>
-        <F label="Start Date" name="startDate" required error={errors.startDate}>
-          <input className="form-input" type="date" value={form.startDate ?? ''} onChange={e => set('startDate', e.target.value)} />
-        </F>
-        <F label="Expected End Date" name="expectedEndDate" required error={errors.expectedEndDate}>
-          <input className="form-input" type="date" value={form.expectedEndDate ?? ''} onChange={e => set('expectedEndDate', e.target.value)} />
-        </F>
-        <F label="Current Status" name="currentStatus">
-          <select className="form-input" value={form.currentStatus} onChange={e => set('currentStatus', e.target.value as ProjectStatus)}>
-            {STATUSES.map(s => <option key={s}>{s}</option>)}
-          </select>
-        </F>
-        <F label="Progress (%)" name="progressPercent" error={errors.progressPercent}>
-          <input className="form-input" type="number" min={0} max={100} value={form.progressPercent ?? 0} onChange={e => set('progressPercent', Number(e.target.value))} />
-        </F>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <F label="Primary Beneficiaries" name="primaryBeneficiaries">
-            <input className="form-input" value={form.primaryBeneficiaries ?? ''} onChange={e => set('primaryBeneficiaries', e.target.value)} />
-          </F>
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <F label="Public Contact" name="publicContact">
-            <input className="form-input" value={form.publicContact ?? ''} onChange={e => set('publicContact', e.target.value)} />
-          </F>
-        </div>
-        <div style={{ gridColumn: '1 / -1' }}>
-          <F label="Source Reference" name="sourceReference">
-            <input className="form-input" value={form.sourceReference ?? ''} onChange={e => set('sourceReference', e.target.value)} placeholder="Budget line, PPA, tender reference, etc." />
-          </F>
-        </div>
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
-        <button className="btn btn-secondary" onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary" onClick={handleSubmit}>{isEdit ? 'Save Changes' : 'Register Project'}</button>
-      </div>
+    <Modal title={isEdit ? `Edit ${project!.id}` : 'Register new project'} onClose={onClose} wide>
+      <form onSubmit={onSubmit} noValidate>
+        {isEdit && <ReopenNotice status={project!.publicationStatus} />}
+
+        <FormSection title="About the project">
+          <Field label="Project ID" hint={isEdit ? 'Project IDs never change once assigned' : 'Assigned automatically from the sector when you save'}>
+            <input className="form-input" value={isEdit ? project!.id : `${previewId(form.sector, state.projects)} (expected)`} readOnly disabled />
+          </Field>
+          <Field label="Project name" required error={errors.name} hint="5–150 characters, plain language — this is the public title">
+            <input className="form-input" value={form.name} onChange={e => set('name', e.target.value)} maxLength={150} />
+          </Field>
+          <Field label="Short description" full error={errors.shortDescription}>
+            <textarea className="form-textarea" rows={2} value={form.shortDescription} onChange={e => set('shortDescription', e.target.value)} maxLength={300} />
+          </Field>
+          <Field label="Sector" required error={errors.sector}>
+            <select className="form-select" value={form.sector} onChange={e => set('sector', e.target.value as Sector)}>
+              {SECTORS.map(s => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label="Project type / funding" required error={errors.projectType}>
+            <select className="form-select" value={form.projectType} onChange={e => set('projectType', e.target.value as ProjectInput['projectType'])}>
+              {PROJECT_TYPES.map(t => <option key={t}>{t}</option>)}
+            </select>
+          </Field>
+          <Field label="Lead institution" required error={errors.leadInstitution}>
+            <input className="form-input" value={form.leadInstitution} onChange={e => set('leadInstitution', e.target.value)} />
+          </Field>
+          <Field label="Funding institution" required error={errors.funder}>
+            <input className="form-input" value={form.funder} onChange={e => set('funder', e.target.value)} placeholder="e.g. Kaduna State Government" />
+          </Field>
+          <Field label="LGA / level" required error={errors.lga}>
+            <select className="form-select" value={form.lga} onChange={e => set('lga', e.target.value)}>
+              <option value="">Choose…</option>
+              {state.lgas.map(l => <option key={l}>{l}</option>)}
+            </select>
+          </Field>
+          <Field label="Ward / location" error={errors.ward}>
+            <input className="form-input" value={form.ward} onChange={e => set('ward', e.target.value)} />
+          </Field>
+        </FormSection>
+
+        <FormSection title="Budget and progress">
+          <Field label="Estimated cost (₦)" error={errors.estimatedCost} hint={form.estimatedCost ? fmt(form.estimatedCost) : undefined}>
+            <NumberInput value={form.estimatedCost} onChange={v => set('estimatedCost', v)} />
+          </Field>
+          <Field label="Amount released (₦)" error={errors.amountReleased} warning={warnings.amountReleased} hint={form.amountReleased ? fmt(form.amountReleased) : undefined}>
+            <NumberInput value={form.amountReleased} onChange={v => set('amountReleased', v)} />
+          </Field>
+          <Field label="Amount spent (₦)" error={errors.amountSpent} warning={warnings.amountSpent} hint={form.amountSpent ? fmt(form.amountSpent) : undefined}>
+            <NumberInput value={form.amountSpent} onChange={v => set('amountSpent', v)} />
+          </Field>
+          <Field label="Progress (%)" error={errors.progressPercent} warning={warnings.progressPercent}>
+            <NumberInput value={form.progressPercent} onChange={v => set('progressPercent', v)} max={100} />
+          </Field>
+          <Field label="Start date" required error={errors.startDate}>
+            <input className="form-input" type="date" value={form.startDate} onChange={e => set('startDate', e.target.value)} />
+          </Field>
+          <Field label="Expected end date" required error={errors.expectedEndDate}>
+            <input className="form-input" type="date" value={form.expectedEndDate} min={form.startDate || undefined} onChange={e => set('expectedEndDate', e.target.value)} />
+          </Field>
+          <Field label="Current status" required error={errors.currentStatus}>
+            <select className="form-select" value={form.currentStatus} onChange={e => set('currentStatus', e.target.value as ProjectInput['currentStatus'])}>
+              {PROJECT_STATUSES.map(s => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+          {isEdit && (
+            <div className="form-group form-full form-helper" style={{ marginTop: -8 }}>
+              Figures and status are also updated automatically when a monthly update is approved.
+            </div>
+          )}
+        </FormSection>
+
+        <FormGrid>
+          <Field label="Primary beneficiaries" full error={errors.primaryBeneficiaries}>
+            <input className="form-input" value={form.primaryBeneficiaries} onChange={e => set('primaryBeneficiaries', e.target.value)} placeholder="Groups and numbers — never names of individuals" />
+          </Field>
+          <Field label="Public contact / focal point" error={errors.publicContact}>
+            <input className="form-input" value={form.publicContact} onChange={e => set('publicContact', e.target.value)} placeholder="Office or role, shown publicly" />
+          </Field>
+          <Field label="Source / document reference" error={errors.sourceReference}>
+            <input className="form-input" value={form.sourceReference} onChange={e => set('sourceReference', e.target.value)} placeholder="Budget line, tender or PPA reference" />
+          </Field>
+        </FormGrid>
+
+        <FormFooter onCancel={onClose} saving={saving} formError={formError} submitLabel={isEdit ? 'Save changes' : 'Register project'} />
+      </form>
     </Modal>
   );
 }
