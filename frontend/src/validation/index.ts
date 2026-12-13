@@ -22,6 +22,13 @@ export interface ValidationResult {
 }
 
 const blank = (v: unknown) => v === undefined || v === null || String(v).trim() === '';
+const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function optionalEmail(e: FieldErrors, key: string, v: unknown) {
+  if (!blank(v) && !emailRe.test(String(v).trim())) e[key] = 'Enter a valid email address';
+}
+function optionalPhone(e: FieldErrors, key: string, v: unknown) {
+  if (!blank(v) && !/^[0-9+\s\-().]{7,20}$/.test(String(v).trim())) e[key] = 'Enter a valid phone number';
+}
 const today = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => today().slice(0, 7);
 const hasEvidence = (ref: string | undefined, files: EvidenceFile[] | undefined) =>
@@ -81,6 +88,12 @@ export function validateProject(p: Partial<ProjectInput>, ctx: { lgas?: string[]
     w.amountSpent = 'Spent is more than the amount released — check the figures';
   if (p.currentStatus === 'Completed' && (p.progressPercent ?? 0) < 100)
     w.progressPercent = 'Status is Completed but progress is under 100%';
+
+  optionalEmail(e, 'contractorEmail', p.contractorEmail);
+  optionalPhone(e, 'contractorPhone', p.contractorPhone);
+  optionalEmail(e, 'leadContactEmail', p.leadContactEmail);
+  optionalPhone(e, 'leadContactPhone', p.leadContactPhone);
+
   return { errors: e, warnings: w };
 }
 

@@ -6,6 +6,7 @@ import { ToastProvider } from './components/ui/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataStoreProvider } from './store/DataStore';
 import { Dashboard } from './views/Dashboard';
+import { LgaDashboard } from './views/Dashboard/LgaDashboard';
 import { PublicDashboard } from './views/Dashboard/PublicDashboard';
 import { PublicLayout } from './views/Public/PublicLayout';
 import { PublicProjectDetail } from './views/Public/PublicProjectDetail';
@@ -59,6 +60,7 @@ function StaffApp() {
         <DataStatus />
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/lga-dashboard" element={<LgaDashboard />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:id" element={<ProjectDetail />} />
           <Route path="/updates" element={<Updates />} />

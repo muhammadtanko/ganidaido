@@ -1,4 +1,12 @@
 import { useState } from 'react';
+
+const COMMITMENT_MEDIA_TYPES = [
+  'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/aac', 'audio/mp4',
+  'video/mp4', 'video/webm', 'video/quicktime',
+  'image/jpeg', 'image/png', 'image/webp',
+  'application/pdf',
+];
+const COMMITMENT_MEDIA_LABEL = 'MP3, WAV, OGG, AAC, MP4, WebM, MOV, JPG, PNG, PDF';
 import { ShieldAlert } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Field, FormSection, FormFooter } from '../../components/ui/FormField';
@@ -14,7 +22,7 @@ import type { Commitment, CommitmentInput } from '../../types';
 
 function toInput(c: Commitment): CommitmentInput {
   const { id: _i, version: _v, createdBy: _cb, createdAt: _ca, updatedBy: _ub, updatedAt: _ua, publicationStatus: _p, ...rest } = c;
-  return { ...rest, evidenceFiles: rest.evidenceFiles ?? [] };
+  return { ...rest, evidenceFiles: rest.evidenceFiles ?? [], commitmentEvidenceFiles: rest.commitmentEvidenceFiles ?? [] };
 }
 
 export function CommitmentForm({ projectId, commitment, onClose }: { projectId?: string; commitment?: Commitment; onClose: () => void }) {
@@ -26,7 +34,8 @@ export function CommitmentForm({ projectId, commitment, onClose }: { projectId?:
   const { form, set, errors, warnings, saving, formError, submit } = useRecordForm<CommitmentInput>(
     commitment ? toInput(commitment) : {
       projectId: projectId ?? '', dateMade: todayIso(), institution: '', stakeholder: '', commitmentMade: '',
-      responsiblePerson: '', dueDate: '', evidenceOfCommitment: '', status: 'Pending', progressNote: '',
+      responsiblePerson: '', dueDate: '', evidenceOfCommitment: '', commitmentEvidenceFiles: [],
+      status: 'Pending', progressNote: '',
       lastFollowUp: '', nextFollowUp: '', closureEvidence: '', publicUpdate: '', evidenceFiles: [],
     },
     validateCommitment,
@@ -74,9 +83,18 @@ export function CommitmentForm({ projectId, commitment, onClose }: { projectId?:
           <Field label="Due date" required error={errors.dueDate}>
             <input className="form-input" type="date" min={form.dateMade || undefined} value={form.dueDate} onChange={e => set('dueDate', e.target.value)} />
           </Field>
-          <Field label="Evidence of commitment" full error={errors.evidenceOfCommitment} hint="Meeting minutes, letter or commitment card reference">
-            <input className="form-input" value={form.evidenceOfCommitment} onChange={e => set('evidenceOfCommitment', e.target.value)} />
+          <Field label="Evidence reference" full error={errors.evidenceOfCommitment} hint="Optional text reference — meeting minutes number, letter ref, etc.">
+            <input className="form-input" value={form.evidenceOfCommitment} onChange={e => set('evidenceOfCommitment', e.target.value)} placeholder="e.g. Meeting minutes ref. KAD/EDU/2024/08" />
           </Field>
+          <EvidenceUpload
+            value={form.commitmentEvidenceFiles ?? []}
+            onChange={files => set('commitmentEvidenceFiles', files)}
+            onBusyChange={setUploading}
+            label="Evidence of commitment (media)"
+            hint="Upload audio recordings, videos, photos or documents that capture the commitment"
+            allowedTypes={COMMITMENT_MEDIA_TYPES}
+            allowedLabel={COMMITMENT_MEDIA_LABEL}
+          />
         </FormSection>
 
         <FormSection title="Follow-up">

@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, FolderOpen, ClipboardList, ShieldCheck, MessageSquare, Handshake, Smartphone, Globe,
-  ClipboardCheck, LogOut, Inbox, Lock, Settings, type LucideIcon,
+  ClipboardCheck, LogOut, Inbox, Lock, Settings, Map, type LucideIcon,
 } from 'lucide-react';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { useAuth, type Action } from '../../context/AuthContext';
@@ -22,6 +22,7 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
     label: 'Track',
     items: [
       { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
+      { to: '/lga-dashboard', icon: Map, label: 'LGA Dashboard' },
       { to: '/projects', icon: FolderOpen, label: 'Project Register' },
       { to: '/updates', icon: ClipboardList, label: 'Monthly Updates' },
       { to: '/verification', icon: ShieldCheck, label: 'Field Verification' },
