@@ -50,12 +50,9 @@ function StaffApp() {
       <Sidebar onLogout={logout} />
       <main className="main-content">
         <div className="topbar">
-          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 15, flex: 1 }}>Gani da Ido</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{user.name} · {user.role}</span>
-            <ThemeToggle compact />
-            <button className="btn btn-ghost btn-sm" onClick={logout}>Sign out</button>
-          </div>
+          <div className="topbar-brand" style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 15, flex: 1 }}>Gani da Ido</div>
+          <div style={{ flex: 1 }} />
+          <ThemeToggle compact />
         </div>
         <DataStatus />
         <Routes>

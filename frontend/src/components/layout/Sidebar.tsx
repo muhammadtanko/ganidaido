@@ -3,7 +3,6 @@ import {
   LayoutDashboard, FolderOpen, ClipboardList, ShieldCheck, MessageSquare, Handshake, Smartphone, Globe,
   ClipboardCheck, LogOut, Inbox, Lock, Settings, Map, type LucideIcon,
 } from 'lucide-react';
-import { ThemeToggle } from '../ui/ThemeToggle';
 import { useAuth, type Action } from '../../context/AuthContext';
 import { useDataStore } from '../../store/DataStore';
 import { IS_MOCK } from '../../services';
@@ -67,7 +66,7 @@ export function Sidebar({ onLogout }: { onLogout?: () => void }) {
         <img
           src="/e-CAPH%20%20Logo(Transparent).png"
           alt="e-CAPH logo"
-          style={{ width: '100%', maxWidth: 140, display: 'block', margin: '0 auto 8px' }}
+          style={{ width: 72, display: 'block', margin: '0 auto 6px' }}
         />
         <div className="sidebar-brand-name">Gani da Ido</div>
         <div className="sidebar-brand-sub">e-CAPH · PAF-GSE Kaduna</div>
@@ -95,14 +94,11 @@ export function Sidebar({ onLogout }: { onLogout?: () => void }) {
             <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{user.role}</div>
           </div>
         )}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <ThemeToggle />
-          {onLogout && (
-            <button onClick={onLogout} title="Sign out" className="btn btn-ghost btn-sm" style={{ padding: '4px 8px', minHeight: 0 }}>
-              <LogOut size={14} /> Sign out
-            </button>
-          )}
-        </div>
+        {onLogout && (
+          <button onClick={onLogout} title="Sign out" className="btn btn-sm" style={{ padding: '6px 12px', minHeight: 0, width: '100%', background: 'var(--red-500)', color: '#fff', border: 'none', borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+            <LogOut size={14} /> Sign out
+          </button>
+        )}
         <div style={{ marginTop: 8, fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5 }}>
           {IS_MOCK ? 'Demo backend · data saved in this browser' : 'Connected to live API'}
         </div>
