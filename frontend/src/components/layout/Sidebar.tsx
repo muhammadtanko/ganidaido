@@ -64,6 +64,11 @@ export function Sidebar({ onLogout }: { onLogout?: () => void }) {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
+        <img
+          src="/e-CAPH%20%20Logo(Transparent).png"
+          alt="e-CAPH logo"
+          style={{ width: '100%', maxWidth: 140, display: 'block', margin: '0 auto 8px' }}
+        />
         <div className="sidebar-brand-name">Gani da Ido</div>
         <div className="sidebar-brand-sub">e-CAPH · PAF-GSE Kaduna</div>
       </div>
