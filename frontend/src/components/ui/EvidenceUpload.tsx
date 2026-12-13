@@ -12,6 +12,10 @@ interface Props {
   label?: string;
   hint?: string;
   error?: string;
+  /** Override the globally-allowed MIME types for this specific upload. */
+  allowedTypes?: string[];
+  /** Human-readable label for the allowed types (shown in the dropzone). */
+  allowedLabel?: string;
   /** Lets the parent disable Save while files are still uploading. */
   onBusyChange?: (busy: boolean) => void;
 }
@@ -22,7 +26,9 @@ const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} M
  * Uploads files through the evidence service as soon as they are picked and
  * reports the resulting metadata to the parent form, which saves it on the record.
  */
-export function EvidenceUpload({ value, onChange, label = 'Evidence files', hint, error, onBusyChange }: Props) {
+export function EvidenceUpload({ value, onChange, label = 'Evidence files', hint, error, allowedTypes, allowedLabel, onBusyChange }: Props) {
+  const acceptTypes = allowedTypes ?? ALLOWED_EVIDENCE_TYPES;
+  const acceptLabel = allowedLabel ?? ALLOWED_EVIDENCE_LABEL;
   const inputRef = useRef<HTMLInputElement>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [uploading, setUploading] = useState<string[]>([]);
@@ -33,7 +39,7 @@ export function EvidenceUpload({ value, onChange, label = 'Evidence files', hint
     const files = Array.from(list);
     const issues: string[] = [];
     const ok = files.filter(f => {
-      if (!ALLOWED_EVIDENCE_TYPES.includes(f.type)) { issues.push(`${f.name}: not an allowed type (${ALLOWED_EVIDENCE_LABEL})`); return false; }
+      if (!acceptTypes.includes(f.type)) { issues.push(`${f.name}: not an allowed type (${acceptLabel})`); return false; }
       if (f.size > MAX_EVIDENCE_MB * 1024 * 1024) { issues.push(`${f.name}: larger than ${MAX_EVIDENCE_MB} MB`); return false; }
       return true;
     });
@@ -73,12 +79,12 @@ export function EvidenceUpload({ value, onChange, label = 'Evidence files', hint
       >
         <Upload size={18} />
         <span>{uploading.length ? `Uploading ${uploading.join(', ')}…` : 'Tap to choose files, or drag them here'}</span>
-        <span className="dropzone-sub">{ALLOWED_EVIDENCE_LABEL} · up to {MAX_EVIDENCE_MB} MB each · photo location data is removed automatically</span>
+        <span className="dropzone-sub">{acceptLabel} · up to {MAX_EVIDENCE_MB} MB each · photo location data is removed automatically</span>
         <input
           ref={inputRef}
           type="file"
           multiple
-          accept={ALLOWED_EVIDENCE_TYPES.join(',')}
+          accept={acceptTypes.join(',')}
           hidden
           onChange={e => handleFiles(e.target.files)}
         />

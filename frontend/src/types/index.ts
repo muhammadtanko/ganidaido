@@ -60,14 +60,25 @@ export interface Project extends AuditStamp {
   startDate: string;
   expectedEndDate: string;
   currentStatus: ProjectStatus;
+  progressPercent: number;
   primaryBeneficiaries: string;
   publicContact: string;
   sourceReference: string;
+  /** Contractor details */
+  contractorCompany?: string;
+  contractorName?: string;
+  contractorPhone?: string;
+  contractorEmail?: string;
+  /** Lead institution project contact person */
+  leadContactName?: string;
+  leadContactEmail?: string;
+  leadContactPhone?: string;
+  /** Bill of Quantities document(s) */
+  boqFiles?: EvidenceFile[];
   publicationStatus: PublicationStatus;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
-  progressPercent: number;
 }
 
 export interface MonthlyUpdate extends AuditStamp {
@@ -150,6 +161,8 @@ export interface Commitment extends AuditStamp {
   responsiblePerson: string;
   dueDate: string;
   evidenceOfCommitment: string;
+  /** Media files (audio, video, images, docs) uploaded as evidence of the commitment. */
+  commitmentEvidenceFiles?: EvidenceFile[];
   status: CommitmentStatus;
   progressNote: string;
   lastFollowUp: string;

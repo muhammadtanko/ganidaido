@@ -1,5 +1,6 @@
 import { Modal } from '../../components/ui/Modal';
 import { Field, FormGrid, FormSection, FormFooter, NumberInput } from '../../components/ui/FormField';
+import { EvidenceUpload } from '../../components/ui/EvidenceUpload';
 import { ReopenNotice } from '../../components/ui/ReopenNotice';
 import { useToast } from '../../components/ui/Toast';
 import { useDataStore } from '../../store/DataStore';
@@ -7,7 +8,7 @@ import { useRecordForm } from '../../hooks/useRecordForm';
 import { validateProject } from '../../validation';
 import { fmt } from '../../components/ui/Currency';
 import { SECTORS, PROJECT_TYPES, PROJECT_STATUSES } from '../../types';
-import type { Project, ProjectInput, Sector } from '../../types';
+import type { Project, ProjectInput, EvidenceFile, Sector } from '../../types';
 
 const SECTOR_CODE: Record<Sector, string> = { Education: 'EDU', Health: 'HLT', Environment: 'ENV', 'Social Protection': 'SP' };
 
@@ -24,11 +25,14 @@ const BLANK: ProjectInput = {
   estimatedCost: 0, amountReleased: 0, amountSpent: 0,
   startDate: '', expectedEndDate: '', currentStatus: 'Not Started', progressPercent: 0,
   primaryBeneficiaries: '', publicContact: '', sourceReference: '',
+  contractorCompany: '', contractorName: '', contractorPhone: '', contractorEmail: '',
+  leadContactName: '', leadContactEmail: '', leadContactPhone: '',
+  boqFiles: [],
 };
 
 function toInput(p: Project): ProjectInput {
   const { id: _id, createdBy: _cb, createdAt: _ca, updatedBy: _ub, updatedAt: _ua, publicationStatus: _ps, ...rest } = p;
-  return rest;
+  return { ...rest, boqFiles: rest.boqFiles ?? [] };
 }
 
 export function ProjectForm({ project, onClose, onSaved }: { project?: Project; onClose: () => void; onSaved?: (p: Project) => void }) {
@@ -137,6 +141,42 @@ export function ProjectForm({ project, onClose, onSaved }: { project?: Project; 
             <input className="form-input" value={form.sourceReference} onChange={e => set('sourceReference', e.target.value)} placeholder="Budget line, tender or PPA reference" />
           </Field>
         </FormGrid>
+
+        <FormSection title="Contractor details">
+          <Field label="Company / firm name" error={errors.contractorCompany}>
+            <input className="form-input" value={form.contractorCompany ?? ''} onChange={e => set('contractorCompany', e.target.value)} placeholder="Registered company name" />
+          </Field>
+          <Field label="Contact person name" error={errors.contractorName}>
+            <input className="form-input" value={form.contractorName ?? ''} onChange={e => set('contractorName', e.target.value)} placeholder="Full name" />
+          </Field>
+          <Field label="Phone number" error={errors.contractorPhone}>
+            <input className="form-input" type="tel" value={form.contractorPhone ?? ''} onChange={e => set('contractorPhone', e.target.value)} placeholder="+234 800 000 0000" />
+          </Field>
+          <Field label="Email address" error={errors.contractorEmail}>
+            <input className="form-input" type="email" value={form.contractorEmail ?? ''} onChange={e => set('contractorEmail', e.target.value)} placeholder="contractor@example.com" />
+          </Field>
+        </FormSection>
+
+        <FormSection title="Lead institution contact person">
+          <Field label="Name" error={errors.leadContactName}>
+            <input className="form-input" value={form.leadContactName ?? ''} onChange={e => set('leadContactName', e.target.value)} placeholder="Full name of the project focal person" />
+          </Field>
+          <Field label="Email address" error={errors.leadContactEmail}>
+            <input className="form-input" type="email" value={form.leadContactEmail ?? ''} onChange={e => set('leadContactEmail', e.target.value)} placeholder="contact@institution.gov.ng" />
+          </Field>
+          <Field label="Phone number" error={errors.leadContactPhone}>
+            <input className="form-input" type="tel" value={form.leadContactPhone ?? ''} onChange={e => set('leadContactPhone', e.target.value)} placeholder="+234 800 000 0000" />
+          </Field>
+        </FormSection>
+
+        <FormSection title="Bill of Quantities">
+          <EvidenceUpload
+            value={form.boqFiles ?? []}
+            onChange={(files: EvidenceFile[]) => set('boqFiles', files)}
+            label="BoQ document(s)"
+            hint="Upload the approved Bill of Quantities — PDF or Word documents preferred"
+          />
+        </FormSection>
 
         <FormFooter onCancel={onClose} saving={saving} formError={formError} submitLabel={isEdit ? 'Save changes' : 'Register project'} />
       </form>
