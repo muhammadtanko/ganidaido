@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, TrendingUp, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
 import { useDataStore } from '../../store/DataStore';
 import { Currency, fmt } from '../../components/ui/Currency';
 import { ProgressBar } from '../../components/ui/ProgressBar';
