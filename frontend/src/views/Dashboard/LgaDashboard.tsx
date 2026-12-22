@@ -7,6 +7,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { ProjectStatusBadge } from '../../components/ui/StatusBadge';
 import { isCommitmentOverdue } from '../../utils/format';
 import { STATUS_COLORS } from './index';
+import { LgaMap } from './LgaMap';
 
 const ALL_LGAS = [
   'Birnin Gwari', 'Chikun', 'Giwa', 'Igabi', 'Ikara', 'Jaba', "Jema'a", 'Kachia',
@@ -75,6 +76,12 @@ export function LgaDashboard() {
     return 0;
   });
 
+  const openLga = (lga: string) => {
+    if (!rows.find(r => r.lga === lga)?.count) return;
+    setExpanded(lga);
+    requestAnimationFrame(() => document.getElementById(`lga-row-${lga}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
+
   const toggleSort = (key: SortKey) => {
     if (sort === key) setAsc(a => !a);
     else { setSort(key); setAsc(false); }
@@ -134,33 +141,7 @@ export function LgaDashboard() {
         )}
       </div>
 
-      {/* Health grid — quick overview of all LGAs */}
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-title">Coverage map — all 23 LGAs</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-          {ALL_LGAS.map(l => {
-            const r = rows.find(x => x.lga === l)!;
-            const bg = r.count === 0 ? 'var(--n-100)' : r.score >= 75 ? 'var(--green-500)' : r.score >= 45 ? 'var(--amber-500)' : 'var(--red-500)';
-            const textColor = r.count === 0 ? 'var(--text-muted)' : '#fff';
-            return (
-              <div
-                key={l}
-                title={r.count === 0 ? `${l}: no projects` : `${l}: ${r.count} project${r.count > 1 ? 's' : ''}, health ${r.score}`}
-                style={{ background: bg, color: textColor, borderRadius: 6, padding: '4px 10px', fontSize: 12, fontWeight: 500, cursor: r.count > 0 ? 'pointer' : 'default' }}
-                onClick={() => r.count > 0 && setExpanded(e => e === l ? null : l)}
-              >
-                {l}{r.count > 0 ? ` (${r.count})` : ''}
-              </div>
-            );
-          })}
-        </div>
-        <div style={{ display: 'flex', gap: 16, marginTop: 10, fontSize: 12, color: 'var(--text-secondary)' }}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--green-500)', display: 'inline-block' }} /> On track (≥75)</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--amber-500)', display: 'inline-block' }} /> Attention (45–74)</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--red-500)', display: 'inline-block' }} /> At risk (&lt;45)</span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: 'var(--n-100)', display: 'inline-block' }} /> No projects</span>
-        </div>
-      </div>
+      <LgaMap rows={rows} onSelect={openLga} />
 
       {/* Sortable table */}
       {active.length > 0 && (
@@ -187,7 +168,7 @@ export function LgaDashboard() {
                   const isOpen = expanded === r.lga;
                   return (
                     <Fragment key={r.lga}>
-                      <tr style={{ cursor: 'pointer' }} onClick={() => setExpanded(e => e === r.lga ? null : r.lga)}>
+                      <tr id={`lga-row-${r.lga}`} style={{ cursor: 'pointer' }} onClick={() => setExpanded(e => e === r.lga ? null : r.lga)}>
                         <td style={{ fontWeight: 600 }}>{r.lga}</td>
                         <td><HealthDot score={r.score} /></td>
                         <td className="td-mono">{r.count}</td>
