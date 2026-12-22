@@ -48,7 +48,7 @@ export const SECTOR_COLORS: Record<string, string> = {
   Education: '#6366f1', Health: '#06b6d4', Environment: '#10b981', 'Social Protection': '#f59e0b',
 };
 export const TYPE_COLORS: Record<string, string> = {
-  'Capital Project': 'var(--a-500)', 'Donor-Funded Project': '#6366f1', 'Community-Supported Project': '#10b981',
+  'Capital Project': 'var(--a-500)', 'Donor-Funded Project': '#6366f1', 'Counterpart-Funded Project': '#f59e0b', 'Community-Supported Project': '#10b981',
 };
 
 const countBy = <T,>(rows: T[], key: (r: T) => string) =>

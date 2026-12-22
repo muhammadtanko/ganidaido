@@ -1,5 +1,5 @@
 export type Sector = 'Education' | 'Health' | 'Environment' | 'Social Protection';
-export type ProjectType = 'Capital Project' | 'Donor-Funded Project' | 'Community-Supported Project';
+export type ProjectType = 'Capital Project' | 'Donor-Funded Project' | 'Counterpart-Funded Project' | 'Community-Supported Project';
 export type ProjectStatus = 'Not Started' | 'Ongoing' | 'Delayed' | 'Completed' | 'Abandoned' | 'Stalled';
 export type PublicationStatus = 'Draft' | 'Review' | 'Approved' | 'Published' | 'Rejected';
 export type VerificationResult = 'Verified' | 'Partly Verified' | 'Not Verified' | 'Pending';
@@ -14,7 +14,7 @@ export type UserRole = 'Administrator' | 'Data Entry' | 'Verifier' | 'Approver' 
 export type EntityKind = 'project' | 'update' | 'verification' | 'feedback' | 'commitment';
 
 export const SECTORS: Sector[] = ['Education', 'Health', 'Environment', 'Social Protection'];
-export const PROJECT_TYPES: ProjectType[] = ['Capital Project', 'Donor-Funded Project', 'Community-Supported Project'];
+export const PROJECT_TYPES: ProjectType[] = ['Capital Project', 'Donor-Funded Project', 'Counterpart-Funded Project', 'Community-Supported Project'];
 export const PROJECT_STATUSES: ProjectStatus[] = ['Not Started', 'Ongoing', 'Delayed', 'Completed', 'Abandoned', 'Stalled'];
 export const PUBLICATION_STATUSES: PublicationStatus[] = ['Draft', 'Review', 'Approved', 'Published', 'Rejected'];
 export const VERIFICATION_RESULTS: VerificationResult[] = ['Pending', 'Verified', 'Partly Verified', 'Not Verified'];
