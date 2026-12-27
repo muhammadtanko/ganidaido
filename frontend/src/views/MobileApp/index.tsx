@@ -9,7 +9,7 @@ export function MobileAppDemo() {
       <div style={{ position: 'fixed', inset: 0, background: 'var(--bg-page)', zIndex: 1000, overflow: 'auto' }}>
         <div style={{ padding: 16, borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12 }}>
           <button className="btn btn-ghost btn-sm" onClick={() => setIsFullscreen(false)}>← Back to desktop</button>
-          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Viewing: Monthly Update App (phone mode)</span>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Viewing: Field Update App (phone mode)</span>
         </div>
         <MobileUpdateApp />
       </div>
@@ -19,8 +19,8 @@ export function MobileAppDemo() {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Monthly Update App</h1>
-        <p className="page-subtitle">Mobile-first update submission for field officers and LGA focal persons</p>
+        <h1 className="page-title">Field Update App</h1>
+        <p className="page-subtitle">Mobile-first monthly updates and GBV referrals for field officers and LGA focal persons</p>
       </div>
 
       <div style={{ display: 'flex', gap: 48, alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -67,13 +67,14 @@ export function MobileAppDemo() {
           <div className="card mb-16">
             <div className="card-title">About this app</div>
             <p style={{ fontSize: 14, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              The Monthly Update App is a simplified, mobile-first interface designed for:
+              The Field Update App is a simplified, mobile-first interface designed for:
             </p>
             <ul style={{ marginTop: 12, paddingLeft: 20, fontSize: 14, color: 'var(--text-secondary)', lineHeight: 2 }}>
               <li>Field officers submitting progress reports from site</li>
               <li>LGA focal persons updating projects during community visits</li>
+              <li>Community focals recording GBV cases and referrals (restricted, demo data only)</li>
               <li>Low-bandwidth, one-handed operation on Android phones</li>
-              <li>Draft kept on the phone after every step if signal drops (full offline sync is Phase 2)</li>
+              <li>Monthly update draft kept on the phone after every step if signal drops (full offline sync is Phase 2)</li>
             </ul>
           </div>
 

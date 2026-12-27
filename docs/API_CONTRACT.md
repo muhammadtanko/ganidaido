@@ -55,6 +55,19 @@ The frontend shows `message` to the user and maps `fieldErrors` onto form fields
 | `feedback.listSafeguarding()` | `GET /api/safeguarding` | `view:safeguarding-admin` | Log every call in the audit trail |
 | `feedback.create(input)` | `POST /api/feedback` | `create:feedback` | |
 | `feedback.update(id, patch)` | `PATCH /api/feedback/:id` | `edit:feedback`; safeguarding cases need `view:safeguarding-admin` | |
+| `referrals.listCases()` | `GET /api/referral-cases` | `manage:referrals` | Own cases only unless `view:all-referrals` |
+| `referrals.createCase(input)` | `POST /api/referral-cases` | `manage:referrals` | |
+| `referrals.updateCase(id, patch)` | `PATCH /api/referral-cases/:id` | `manage:referrals` | 404 for another user's case unless `view:all-referrals` |
+| `referrals.list(caseId)` | `GET /api/referrals?caseId=` | `manage:referrals` | Same ownership rule as the case |
+| `referrals.create(input)` | `POST /api/referrals` | `manage:referrals` | |
+| `referrals.update(id, patch)` | `PATCH /api/referrals/:id` | `manage:referrals` | `caseId` fixed |
+| `referrals.listMilestones(caseId)` | `GET /api/court-milestones?caseId=` | `manage:referrals` | Same ownership rule as the case |
+| `referrals.createMilestone(input)` | `POST /api/court-milestones` | `manage:referrals` | 409 unless the case has a `Legal aid` or `Police` referral |
+| `referrals.updateMilestone(id, patch)` | `PATCH /api/court-milestones/:id` | `manage:referrals` | `caseId` fixed |
+| `referrals.listClosureReviews(caseId)` | `GET /api/closure-reviews?caseId=` | `manage:referrals` | Same ownership rule as the case |
+| `referrals.createClosureReview(input)` | `POST /api/closure-reviews` | `manage:referrals`; `Approved to close` needs `approve:closures` | 409 if a `Pending` review exists |
+| `referrals.updateClosureReview(id, patch)` | `PATCH /api/closure-reviews/:id` | as above | 409 unless the review is still `Pending` |
+| `referrals.report(period)` | `GET /api/referral-report?period=` | `view:referral-reports` | `{ period, sections }`; `period` is `all`, `YYYY` or `YYYY-Qn`. Log each call |
 | `commitments.list({ projectId? })` | `GET /api/commitments?projectId=` | `view:internal` | |
 | `commitments.create(input)` | `POST /api/commitments` | `create:commitment` | |
 | `commitments.update(id, patch)` | `PATCH /api/commitments/:id` | `edit:commitment` | `version += 1` on every save |
@@ -89,6 +102,20 @@ The role → permission table is `frontend/src/auth/permissions.ts`. Enforce it 
 - `category = "Safeguarding Concern"` → set `isSafeguarding = true` and clear `publicResponse`. The flag can never be unset, and the category can't be changed away.
 - Exclude these cases from `/api/feedback`, every public endpoint and every aggregate.
 - Workflow calls on them → 403.
+
+**GBV referral cases** (from the Referral and GBV Case Tracker workbook).
+- **Do not accept live data until** there is real authentication, encryption at rest and access logging.
+- IDs are random: `GBV-XXXXXX` (case), `REF-XXXXXX` (referral). Also never client-set: `createdById`.
+- Store no names, contacts, addresses, narratives or medical details. Officer, owner and service-point fields are codes: `^[A-Za-z0-9-]{2,20}$`.
+- A referral can't be `Sent`, `Received`, `Service accessed` or `Redirected` unless permission to share is `Recorded` or `Protocol exception`.
+- `Received` and `Service accessed` need `receiptConfirmedDate`; `Service accessed` also needs `serviceOutcomeDate`.
+- Never in public endpoints, aggregates, exports or the other modules. Audit entries record the action and ID only, never field values.
+- Court milestones: IDs `CRT-XXXXXX`, no court reference numbers or documents; `outcome` and `nextAction` max 120 characters.
+- Closure reviews: IDs `CLS-XXXXXX`. The decision sets the case status: `Pending` → `Closure review`, `Approved to close` → `Closed`, `Reopened` → `Reopened`, `Keep open` leaves it (or returns it to `In follow-up`). Clients cannot set `Closed`/`Reopened` directly.
+- `Approved to close` needs: safety reviewed; survivor views and re-entry route not `Pending`; referral disposition and handover not `Pending`; closure reason, supervisor code and decision date. An open court matter needs handover `Agreed`.
+- Report: compute and suppress on the server; never send case rows. A section with fewer than 5 items hides its total and every cell. Otherwise hide non-zero cells under 5, then more cells until at least two, summing to 5 or more, are hidden. `null` means hidden.
+- A closed case rejects changes to the case and its referrals (409). Court milestones can still be updated.
+- A decision other than `Pending` is permanent; reopening adds a new record.
 
 **Edits to approved/published records.** A `PATCH` to a record that is `Approved` or `Published` sets it back to `Review` and logs a note. Changes to public data always get re-approved.
 

@@ -12,6 +12,7 @@ export type Action =
   | 'create:commitment' | 'edit:commitment'
   | 'workflow:approve' | 'workflow:reject' | 'workflow:publish' | 'workflow:submit-review'
   | 'view:internal' | 'view:safeguarding-admin' | 'view:audit'
+  | 'manage:referrals' | 'view:all-referrals' | 'approve:closures' | 'view:referral-reports'
   | 'manage:users' | 'manage:reference'
   | 'export:data';
 
@@ -24,6 +25,7 @@ export const PERMISSIONS: Record<UserRole, Action[]> = {
     'create:commitment', 'edit:commitment',
     'workflow:approve', 'workflow:reject', 'workflow:publish', 'workflow:submit-review',
     'view:internal', 'view:safeguarding-admin', 'view:audit',
+    'manage:referrals', 'view:all-referrals', 'approve:closures', 'view:referral-reports',
     'manage:users', 'manage:reference',
     'export:data',
   ],
@@ -48,6 +50,7 @@ export const PERMISSIONS: Record<UserRole, Action[]> = {
   ],
   'Community Focal': [
     'create:feedback', 'edit:feedback',
+    'manage:referrals',
     'view:internal',
   ],
   'Advocacy Lead': [

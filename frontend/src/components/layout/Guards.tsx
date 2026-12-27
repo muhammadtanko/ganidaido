@@ -4,9 +4,9 @@ import { useAuth, type Action } from '../../context/AuthContext';
 import { useDataStore } from '../../store/DataStore';
 
 /** Route guard: renders children only when the signed-in role has the permission. */
-export function RequirePermission({ action, children }: { action: Action; children: React.ReactNode }) {
+export function RequirePermission({ action, children }: { action: Action | Action[]; children: React.ReactNode }) {
   const { can, user } = useAuth();
-  if (can(action)) return <>{children}</>;
+  if ([action].flat().some(can)) return <>{children}</>;
   return (
     <div className="empty-state" style={{ marginTop: 40 }}>
       <Lock size={28} style={{ color: 'var(--text-muted)', marginBottom: 12 }} />

@@ -7,12 +7,13 @@
  *  - Errors: `{ "message": string, "fieldErrors"?: { [field]: string } }`
  *    with 401 (not signed in), 403 (role not allowed), 404, 409 (conflict), 422 (validation)
  */
+import type { ReferralReport } from './contract';
 import type { Api, AuditQuery } from './contract';
 import { ApiError } from './errors';
 import { getToken, setToken, clearToken } from './session';
 import type {
   AuditEntry, Commitment, EvidenceFile, Feedback, MonthlyUpdate, Project, PublicProject,
-  PublicProjectDetail, Session, User, Verification,
+  PublicProjectDetail, ClosureReview, CourtMilestone, Referral, ReferralCase, Session, User, Verification,
 } from '../types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -101,6 +102,21 @@ export const httpApi: Api = {
     listSafeguarding: () => get<Feedback[]>('/api/safeguarding'),
     create: (input) => post<Feedback>('/api/feedback', input),
     update: (id, p) => patch<Feedback>(`/api/feedback/${encodeURIComponent(id)}`, p),
+  },
+  referrals: {
+    listCases: () => get<ReferralCase[]>('/api/referral-cases'),
+    createCase: (input) => post<ReferralCase>('/api/referral-cases', input),
+    updateCase: (id, p) => patch<ReferralCase>(`/api/referral-cases/${encodeURIComponent(id)}`, p),
+    list: (caseId) => get<Referral[]>(`/api/referrals${qs({ caseId })}`),
+    create: (input) => post<Referral>('/api/referrals', input),
+    update: (id, p) => patch<Referral>(`/api/referrals/${encodeURIComponent(id)}`, p),
+    listMilestones: (caseId) => get<CourtMilestone[]>(`/api/court-milestones${qs({ caseId })}`),
+    createMilestone: (input) => post<CourtMilestone>('/api/court-milestones', input),
+    updateMilestone: (id, p) => patch<CourtMilestone>(`/api/court-milestones/${encodeURIComponent(id)}`, p),
+    report: (period) => get<ReferralReport>(`/api/referral-report${qs({ period })}`),
+    listClosureReviews: (caseId) => get<ClosureReview[]>(`/api/closure-reviews${qs({ caseId })}`),
+    createClosureReview: (input) => post<ClosureReview>('/api/closure-reviews', input),
+    updateClosureReview: (id, p) => patch<ClosureReview>(`/api/closure-reviews/${encodeURIComponent(id)}`, p),
   },
   commitments: {
     list: (params) => get<Commitment[]>(`/api/commitments${qs(params)}`),

@@ -4,6 +4,11 @@
  * rules (IDs, safeguarding, figure sync, versioning) and writes the audit log.
  * Anything enforced here must also be enforced by the real backend.
  */
+import { suppressSection } from '../suppress';
+import {
+  LEGAL_PATHWAYS, EDITABLE_CASE_STATUSES, GBV_CATEGORIES, AGE_GROUPS, REPORTING_CHANNELS, URGENCIES,
+  REFERRAL_CASE_STATUSES, SERVICE_PATHWAYS, REFERRAL_STATUSES, COURT_TRACK_STATUSES,
+} from '../../types';
 import type { Api, AuditQuery } from '../contract';
 import { ApiError } from '../errors';
 import { getToken, setToken, clearToken } from '../session';
@@ -14,11 +19,11 @@ import { ALLOWED_EVIDENCE_TYPES, ALLOWED_EVIDENCE_LABEL, MAX_EVIDENCE_MB } from 
 import { roleCan, allowedTransitions, type Action } from '../../auth/permissions';
 import {
   validateProject, validateUpdate, validateVerification, validateFeedback, validateCommitment,
-  hasErrors, type ValidationResult,
+  validateReferralCase, validateReferral, validateCourtMilestone, validateClosureReview, hasOpenCourtMatter, latestMilestone, hasErrors, type ValidationResult,
 } from '../../validation';
 import type {
   AuditEntry, Commitment, EntityKind, EvidenceFile, Feedback, FieldChange, MonthlyUpdate, Project,
-  PublicationStatus, PublicProject, Sector, User, Verification,
+  PublicationStatus, PublicProject, ClosureReview, ClosureReviewInput, CourtMilestone, Referral, ReferralCase, Sector, User, Verification,
 } from '../../types';
 
 // ── Infrastructure ────────────────────────────────────────────────────────────
@@ -85,6 +90,44 @@ function clientFields<T extends object>(input: T): T {
   const copy = { ...input } as Record<string, unknown>;
   for (const k of ['id', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'publicationStatus', 'isVerified', 'isSafeguarding', 'version', 'submittedAt', 'dateClosed']) delete copy[k];
   return copy as T;
+}
+
+/** Random so that an ID says nothing about order, date or place. */
+function randomId(prefix: string) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return `${prefix}-${Array.from(crypto.getRandomValues(new Uint8Array(6)), n => alphabet[n % alphabet.length]).join('')}`;
+}
+
+/** Cases the user may not see are reported as missing, not forbidden. */
+function requireCase(user: User, id: string): ReferralCase {
+  const c = db().referralCases.find(x => x.id === id);
+  if (!c || (c.createdById !== user.id && !roleCan(user.role, 'view:all-referrals'))) notFound('Case', id);
+  return c;
+}
+
+function requireOpenCase(c: ReferralCase) {
+  if (c.caseStatus === 'Closed') throw new ApiError(409, 'This case is closed. Reopen it before making changes.');
+}
+
+/** Closed and Reopened come only from a closure review decision. */
+function requireManualStatus(next: ReferralCase['caseStatus'], current?: ReferralCase['caseStatus']) {
+  if (next !== current && !(EDITABLE_CASE_STATUSES as readonly string[]).includes(next))
+    throw new ApiError(409, 'Cases are closed or reopened through a closure review.');
+}
+
+/** Checks a review against the case, then applies its decision to the case status. */
+function applyClosureReview(user: User, c: ReferralCase, data: ClosureReviewInput) {
+  if (data.decision === 'Approved to close') requireAction('approve:closures');
+  check(validateClosureReview(data, {
+    caseStatus: c.caseStatus,
+    hasReferrals: db().referrals.some(r => r.caseId === c.id),
+    openCourtMatter: hasOpenCourtMatter(db().courtMilestones.filter(x => x.caseId === c.id)),
+  }));
+  const next = data.decision === 'Approved to close' ? 'Closed'
+    : data.decision === 'Reopened' ? 'Reopened'
+    : data.decision === 'Pending' ? 'Closure review'
+    : c.caseStatus === 'Closure review' ? 'In follow-up' : c.caseStatus;
+  if (next !== c.caseStatus) Object.assign(c, { caseStatus: next, updatedAt: nowIso(), updatedBy: user.name });
 }
 
 function notFound(what: string, id: string): never {
@@ -454,6 +497,153 @@ export const mockApi: Api = {
         { changes: f.isSafeguarding ? undefined : diff(before, f), note });
       persist();
       return delay(clone(f));
+    },
+  },
+
+  referrals: {
+    async listCases() {
+      const user = requireAction('manage:referrals');
+      const all = roleCan(user.role, 'view:all-referrals');
+      return delay(clone(db().referralCases.filter(c => all || c.createdById === user.id)));
+    },
+    async createCase(input) {
+      const user = requireAction('manage:referrals');
+      const d = db();
+      const data = clientFields(input);
+      check(validateReferralCase(data, { lgas: d.lgas }));
+      requireManualStatus(data.caseStatus);
+      const c: ReferralCase = { ...data, id: randomId('GBV'), createdById: user.id, createdBy: user.name, createdAt: nowIso() };
+      d.referralCases.push(c);
+      audit(user, 'Recorded referral case', 'Referral', c.id);
+      persist();
+      return delay(clone(c));
+    },
+    async updateCase(id, patch) {
+      const user = requireAction('manage:referrals');
+      const c = requireCase(user, id);
+      const data = clientFields(patch) as Partial<ReferralCase>;
+      delete data.createdById;
+      requireOpenCase(c);
+      requireManualStatus(data.caseStatus ?? c.caseStatus, c.caseStatus);
+      check(validateReferralCase({ ...c, ...data }, { lgas: db().lgas }));
+      Object.assign(c, data, { updatedAt: nowIso(), updatedBy: user.name });
+      // Field values are deliberately left out of the audit log.
+      audit(user, 'Updated referral case', 'Referral', id);
+      persist();
+      return delay(clone(c));
+    },
+    async list(caseId) {
+      const user = requireAction('manage:referrals');
+      requireCase(user, caseId);
+      return delay(clone(db().referrals.filter(r => r.caseId === caseId)));
+    },
+    async create(input) {
+      const user = requireAction('manage:referrals');
+      const data = clientFields(input);
+      requireOpenCase(requireCase(user, data.caseId));
+      check(validateReferral(data));
+      const r: Referral = { ...data, id: randomId('REF'), createdBy: user.name, createdAt: nowIso() };
+      db().referrals.push(r);
+      audit(user, 'Added referral', 'Referral', r.id);
+      persist();
+      return delay(clone(r));
+    },
+    async update(id, patch) {
+      const user = requireAction('manage:referrals');
+      const r = db().referrals.find(x => x.id === id) ?? notFound('Referral', id);
+      requireOpenCase(requireCase(user, r.caseId));
+      const data = clientFields(patch);
+      delete data.caseId;
+      check(validateReferral({ ...r, ...data }));
+      Object.assign(r, data, { updatedAt: nowIso(), updatedBy: user.name });
+      audit(user, 'Updated referral', 'Referral', id);
+      persist();
+      return delay(clone(r));
+    },
+    async listMilestones(caseId) {
+      const user = requireAction('manage:referrals');
+      requireCase(user, caseId);
+      return delay(clone(db().courtMilestones.filter(x => x.caseId === caseId)));
+    },
+    async createMilestone(input) {
+      const user = requireAction('manage:referrals');
+      const data = clientFields(input);
+      requireCase(user, data.caseId);
+      if (!db().referrals.some(r => r.caseId === data.caseId && LEGAL_PATHWAYS.includes(r.pathway)))
+        throw new ApiError(409, 'Add a Legal aid or Police referral before recording court milestones.');
+      check(validateCourtMilestone(data));
+      const m: CourtMilestone = { ...data, id: randomId('CRT'), createdBy: user.name, createdAt: nowIso() };
+      db().courtMilestones.push(m);
+      audit(user, 'Added court milestone', 'Referral', m.id);
+      persist();
+      return delay(clone(m));
+    },
+    async updateMilestone(id, patch) {
+      const user = requireAction('manage:referrals');
+      const m = db().courtMilestones.find(x => x.id === id) ?? notFound('Court milestone', id);
+      requireCase(user, m.caseId);
+      const data = clientFields(patch);
+      delete data.caseId;
+      check(validateCourtMilestone({ ...m, ...data }));
+      Object.assign(m, data, { updatedAt: nowIso(), updatedBy: user.name });
+      audit(user, 'Updated court milestone', 'Referral', id);
+      persist();
+      return delay(clone(m));
+    },
+    async report(period) {
+      const user = requireAction('view:referral-reports');
+      const d = db();
+      const inPeriod = (date: string) => period === 'all'
+        || (period.includes('-Q') ? `${date.slice(0, 4)}-Q${Math.ceil(Number(date.slice(5, 7)) / 3)}` === period : date.startsWith(period));
+      const cases = d.referralCases.filter(c => inPeriod(c.reportDate));
+      const ids = new Set(cases.map(c => c.id));
+      const referrals = d.referrals.filter(r => ids.has(r.caseId));
+      const courtStatus = cases.flatMap(c => latestMilestone(d.courtMilestones.filter(x => x.caseId === c.id))?.trackStatus ?? []);
+      const sections = [
+        suppressSection('Cases by category', GBV_CATEGORIES, cases.map(c => c.category)),
+        suppressSection('Cases by age group', AGE_GROUPS, cases.map(c => c.ageGroup)),
+        suppressSection('Cases by reporting channel', REPORTING_CHANNELS, cases.map(c => c.channel)),
+        suppressSection('Cases by urgency', URGENCIES, cases.map(c => c.urgency)),
+        suppressSection('Cases by status', REFERRAL_CASE_STATUSES, cases.map(c => c.caseStatus)),
+        suppressSection('Cases by LGA', [...d.lgas, 'Not recorded'], cases.map(c => c.lga || 'Not recorded')),
+        suppressSection('Referrals by service', SERVICE_PATHWAYS, referrals.map(r => r.pathway)),
+        suppressSection('Referrals by status', REFERRAL_STATUSES, referrals.map(r => r.status)),
+        suppressSection('Court matters by track status', COURT_TRACK_STATUSES, courtStatus),
+      ];
+      audit(user, 'Viewed referral report', 'Referral', period);
+      persist();
+      return delay({ period, sections });
+    },
+    async listClosureReviews(caseId) {
+      const user = requireAction('manage:referrals');
+      requireCase(user, caseId);
+      return delay(clone(db().closureReviews.filter(x => x.caseId === caseId)));
+    },
+    async createClosureReview(input) {
+      const user = requireAction('manage:referrals');
+      const data = clientFields(input) as ClosureReviewInput;
+      const c = requireCase(user, data.caseId);
+      if (db().closureReviews.some(x => x.caseId === c.id && x.decision === 'Pending'))
+        throw new ApiError(409, 'This case already has a pending review. Update that one.');
+      applyClosureReview(user, c, data);
+      const review: ClosureReview = { ...data, id: randomId('CLS'), createdBy: user.name, createdAt: nowIso() };
+      db().closureReviews.push(review);
+      audit(user, 'Recorded closure review', 'Referral', review.id);
+      persist();
+      return delay(clone(review));
+    },
+    async updateClosureReview(id, patch) {
+      const user = requireAction('manage:referrals');
+      const review = db().closureReviews.find(x => x.id === id) ?? notFound('Closure review', id);
+      const c = requireCase(user, review.caseId);
+      if (review.decision !== 'Pending') throw new ApiError(409, 'A recorded decision cannot be changed.');
+      const data = clientFields(patch) as Partial<ClosureReview>;
+      delete data.caseId;
+      applyClosureReview(user, c, { ...review, ...data });
+      Object.assign(review, data, { updatedAt: nowIso(), updatedBy: user.name });
+      audit(user, 'Updated closure review', 'Referral', id);
+      persist();
+      return delay(clone(review));
     },
   },
 

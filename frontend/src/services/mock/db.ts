@@ -4,7 +4,7 @@
  * kept separately in IndexedDB (see evidenceStore.ts).
  */
 import type {
-  AuditEntry, Commitment, EvidenceFile, Feedback, MonthlyUpdate, Project, User, Verification,
+  AuditEntry, Commitment, EvidenceFile, Feedback, MonthlyUpdate, Project, ClosureReview, CourtMilestone, Referral, ReferralCase, User, Verification,
 } from '../../types';
 import {
   mockProjects, mockUpdates, mockVerifications, mockFeedback, mockCommitments, mockUsers, mockLgas,
@@ -21,6 +21,10 @@ export interface MockDb {
   lgas: string[];
   evidence: EvidenceFile[];
   audit: AuditEntry[];
+  referralCases: ReferralCase[];
+  referrals: Referral[];
+  courtMilestones: CourtMilestone[];
+  closureReviews: ClosureReview[];
   counters: Record<string, number>;
 }
 
@@ -45,6 +49,10 @@ function seed(): MockDb {
     lgas: [...mockLgas],
     evidence: [],
     audit: [],
+    referralCases: [],
+    referrals: [],
+    courtMilestones: [],
+    closureReviews: [],
     counters: {},
   };
 }
@@ -58,7 +66,8 @@ export function db(): MockDb {
     if (raw) {
       const parsed = JSON.parse(raw) as MockDb;
       if (parsed.version === SCHEMA_VERSION) {
-        cache = parsed;
+        // Added after v2; default them so existing demo data is not wiped.
+        cache = { ...parsed, referralCases: parsed.referralCases ?? [], referrals: parsed.referrals ?? [], courtMilestones: parsed.courtMilestones ?? [], closureReviews: parsed.closureReviews ?? [] };
         return cache;
       }
     }

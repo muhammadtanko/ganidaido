@@ -7,11 +7,14 @@
  */
 import type {
   CommitmentInput, FeedbackInput, MonthlyUpdate, ProjectInput, UpdateInput, VerificationInput,
-  EvidenceFile, CaseStatus,
+  EvidenceFile, CaseStatus, ReferralCaseInput, ReferralInput, CourtMilestoneInput, ClosureReviewInput, ReferralCase, CourtMilestone,
 } from '../types';
 import {
   SECTORS, PROJECT_TYPES, PROJECT_STATUSES, VERIFICATION_METHODS, VERIFICATION_RESULTS,
   FEEDBACK_CATEGORIES, FEEDBACK_PRIORITIES, CASE_STATUSES, COMMITMENT_STATUSES,
+  REPORTING_CHANNELS, GBV_CATEGORIES, AGE_GROUPS, URGENCIES, CONSENT_STATUSES, IMMEDIATE_ACTIONS,
+  REFERRAL_CASE_STATUSES, SERVICE_PATHWAYS, REFERRAL_STATUSES, JUSTICE_STAGES, COURT_TRACK_STATUSES,
+  SAFETY_REVIEWED, SURVIVOR_VIEWS, REFERRAL_DISPOSITIONS, HANDOVERS, CLOSURE_REASONS, CLOSURE_DECISIONS, REENTRY_SHARED,
 } from '../types';
 
 export type FieldErrors = Record<string, string>;
@@ -207,3 +210,109 @@ export function validateCommitment(c: Partial<CommitmentInput>): ValidationResul
 }
 
 export const hasErrors = (r: ValidationResult) => Object.keys(r.errors).length > 0;
+
+// ── GBV referrals ─────────────────────────────────────────────────────────────
+
+/** Codes may not contain spaces, so a person's full name cannot be typed into one. */
+function code(e: FieldErrors, key: string, value: unknown, label: string) {
+  if (blank(value)) e[key] = `${label} is required`;
+  else if (!/^[A-Za-z0-9-]{2,20}$/.test(String(value))) e[key] = 'Use a code: 2–20 letters, numbers or hyphens. No names.';
+}
+
+export function validateReferralCase(c: Partial<ReferralCaseInput>, ctx: { lgas?: string[] } = {}): ValidationResult {
+  const e: FieldErrors = {};
+  if (blank(c.reportDate)) e.reportDate = 'Report date is required';
+  else if (c.reportDate! > today()) e.reportDate = 'Report date cannot be in the future';
+  oneOf(e, 'channel', c.channel, REPORTING_CHANNELS, 'Reporting channel');
+  oneOf(e, 'category', c.category, GBV_CATEGORIES, 'Category');
+  oneOf(e, 'ageGroup', c.ageGroup, AGE_GROUPS, 'Age group');
+  oneOf(e, 'urgency', c.urgency, URGENCIES, 'Urgency');
+  oneOf(e, 'consent', c.consent, CONSENT_STATUSES, 'Consent status');
+  oneOf(e, 'immediateAction', c.immediateAction, IMMEDIATE_ACTIONS, 'Immediate action');
+  oneOf(e, 'caseStatus', c.caseStatus, REFERRAL_CASE_STATUSES, 'Case status');
+  code(e, 'officerCode', c.officerCode, 'Officer code');
+  if (!blank(c.lga) && ctx.lgas?.length && !ctx.lgas.includes(c.lga!)) e.lga = 'Choose an LGA from the approved list';
+  if (!blank(c.nextReviewDate) && !blank(c.reportDate) && c.nextReviewDate! < c.reportDate!) e.nextReviewDate = 'Cannot be before the report date';
+  return { errors: e, warnings: {} };
+}
+
+export function validateReferral(r: Partial<ReferralInput>): ValidationResult {
+  const e: FieldErrors = {};
+  if (blank(r.referralDate)) e.referralDate = 'Referral date is required';
+  else if (r.referralDate! > today()) e.referralDate = 'Referral date cannot be in the future';
+  oneOf(e, 'pathway', r.pathway, SERVICE_PATHWAYS, 'Service pathway');
+  oneOf(e, 'permission', r.permission, CONSENT_STATUSES, 'Permission to share');
+  oneOf(e, 'status', r.status, REFERRAL_STATUSES, 'Referral status');
+  code(e, 'servicePointCode', r.servicePointCode, 'Service point code');
+  code(e, 'followUpOwnerCode', r.followUpOwnerCode, 'Follow-up owner code');
+  const shared = ['Sent', 'Received', 'Service accessed', 'Redirected'].includes(r.status ?? '');
+  if (shared && r.permission !== 'Recorded' && r.permission !== 'Protocol exception')
+    e.status = 'Permission to share must be recorded before a referral is sent';
+  if (['Received', 'Service accessed'].includes(r.status ?? '') && blank(r.receiptConfirmedDate))
+    e.receiptConfirmedDate = 'Enter the date receipt was confirmed';
+  if (r.status === 'Service accessed' && blank(r.serviceOutcomeDate))
+    e.serviceOutcomeDate = 'Enter the service outcome date';
+  for (const k of ['receiptConfirmedDate', 'serviceOutcomeDate', 'nextFollowUpDate'] as const)
+    if (!blank(r[k]) && !blank(r.referralDate) && r[k]! < r.referralDate!) e[k] = 'Cannot be before the referral date';
+  maxLen(e, r, { nextAction: 120 });
+  return { errors: e, warnings: {} };
+}
+
+export function validateCourtMilestone(m: Partial<CourtMilestoneInput>): ValidationResult {
+  const e: FieldErrors = {};
+  if (blank(m.eventDate)) e.eventDate = 'Event date is required';
+  else if (m.eventDate! > today()) e.eventDate = 'Event date cannot be in the future';
+  oneOf(e, 'stage', m.stage, JUSTICE_STAGES, 'Justice stage');
+  oneOf(e, 'trackStatus', m.trackStatus, COURT_TRACK_STATUSES, 'Court track status');
+  code(e, 'followUpOwnerCode', m.followUpOwnerCode, 'Follow-up owner code');
+  if (!blank(m.nextDate) && !blank(m.eventDate) && m.nextDate! < m.eventDate!) e.nextDate = 'Cannot be before the event date';
+  maxLen(e, m, { outcome: 120, nextAction: 120 });
+  return { errors: e, warnings: {} };
+}
+
+export function latestMilestone(milestones: CourtMilestone[]): CourtMilestone | undefined {
+  return [...milestones].sort((a, b) => `${a.eventDate}${a.createdAt}`.localeCompare(`${b.eventDate}${b.createdAt}`)).pop();
+}
+
+/** A court matter is open while the latest milestone is neither concluded nor discontinued. */
+export function hasOpenCourtMatter(milestones: CourtMilestone[]): boolean {
+  const latest = latestMilestone(milestones);
+  return !!latest && !['Concluded', 'Discontinued'].includes(latest.trackStatus);
+}
+
+export function validateClosureReview(r: Partial<ClosureReviewInput>, ctx: {
+  caseStatus: ReferralCase['caseStatus']; hasReferrals: boolean; openCourtMatter: boolean;
+}): ValidationResult {
+  const e: FieldErrors = {};
+  if (blank(r.reviewDate)) e.reviewDate = 'Review date is required';
+  else if (r.reviewDate! > today()) e.reviewDate = 'Review date cannot be in the future';
+  oneOf(e, 'safetyReviewed', r.safetyReviewed, SAFETY_REVIEWED, 'Safety and support');
+  oneOf(e, 'survivorViews', r.survivorViews, SURVIVOR_VIEWS, 'Survivor views');
+  oneOf(e, 'referralDisposition', r.referralDisposition, REFERRAL_DISPOSITIONS, 'Referral disposition');
+  oneOf(e, 'handover', r.handover, HANDOVERS, 'Handover');
+  oneOf(e, 'decision', r.decision, CLOSURE_DECISIONS, 'Decision');
+  oneOf(e, 'reentryShared', r.reentryShared, REENTRY_SHARED, 'Re-entry route');
+  if (!blank(r.closureReason)) oneOf(e, 'closureReason', r.closureReason, CLOSURE_REASONS, 'Closure reason');
+  if (!blank(r.supervisorCode)) code(e, 'supervisorCode', r.supervisorCode, 'Supervisor code');
+
+  if (r.referralDisposition === 'No referrals' && ctx.hasReferrals) e.referralDisposition = 'This case has referrals';
+  if (ctx.caseStatus === 'Closed' && r.decision !== 'Reopened') e.decision = 'A closed case can only be reopened';
+  if (ctx.caseStatus !== 'Closed' && r.decision === 'Reopened') e.decision = 'Only a closed case can be reopened';
+
+  if (r.decision && r.decision !== 'Pending') {
+    if (blank(r.decisionDate)) e.decisionDate = 'Decision date is required';
+    else if (r.decisionDate! > today()) e.decisionDate = 'Decision date cannot be in the future';
+    else if (!blank(r.reviewDate) && r.decisionDate! < r.reviewDate!) e.decisionDate = 'Cannot be before the review date';
+  }
+  if (r.decision === 'Approved to close') {
+    if (r.safetyReviewed !== 'Yes') e.safetyReviewed = 'Review safety and support before closing';
+    if (r.survivorViews === 'Pending') e.survivorViews = 'Consider the survivor’s views, or record that it is unsafe or not possible';
+    if (r.referralDisposition === 'Pending') e.referralDisposition = 'Agree what happens to each referral';
+    if (r.handover === 'Pending') e.handover = 'Agree the handover, or record none';
+    if (ctx.openCourtMatter && r.handover !== 'Agreed') e.handover = 'A court matter is still open, so a handover must be agreed';
+    if (blank(r.closureReason)) e.closureReason = 'Closure reason is required';
+    if (blank(r.supervisorCode)) e.supervisorCode = 'Supervisor code is required';
+    if (r.reentryShared === 'Pending') e.reentryShared = 'Share how to return, or record that it is unsafe or not possible';
+  }
+  return { errors: e, warnings: {} };
+}

@@ -20,6 +20,8 @@ import { MobileAppDemo } from './views/MobileApp';
 import { AuditLog } from './views/AuditLog';
 import { ReviewQueue } from './views/Review';
 import { SafeguardingRegister } from './views/Safeguarding';
+import { ReferralRegister } from './views/Referrals';
+import { ReferralReportPage } from './views/Referrals/Report';
 import { AdminSettings } from './views/Admin';
 import LoginScreen from './views/Auth/LoginScreen';
 
@@ -65,10 +67,12 @@ function StaffApp() {
           <Route path="/feedback" element={<FeedbackList />} />
           <Route path="/commitments" element={<CommitmentsList />} />
           <Route path="/review" element={<ReviewQueue />} />
+          <Route path="/referrals/report" element={<RequirePermission action="view:referral-reports"><ReferralReportPage /></RequirePermission>} />
+          <Route path="/referrals" element={<RequirePermission action="manage:referrals"><ReferralRegister /></RequirePermission>} />
           <Route path="/safeguarding" element={<RequirePermission action="view:safeguarding-admin"><SafeguardingRegister /></RequirePermission>} />
           <Route path="/audit" element={<RequirePermission action="view:audit"><AuditLog /></RequirePermission>} />
           <Route path="/admin" element={<RequirePermission action="manage:users"><AdminSettings /></RequirePermission>} />
-          <Route path="/mobile" element={<RequirePermission action="create:update"><MobileAppDemo /></RequirePermission>} />
+          <Route path="/mobile" element={<RequirePermission action={['create:update', 'manage:referrals']}><MobileAppDemo /></RequirePermission>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

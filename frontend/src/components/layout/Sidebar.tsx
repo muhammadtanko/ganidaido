@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, FolderOpen, ClipboardList, ShieldCheck, MessageSquare, Handshake, Smartphone, Globe,
-  ClipboardCheck, LogOut, Inbox, Lock, Settings, Map, type LucideIcon,
+  ClipboardCheck, LogOut, Inbox, Lock, Settings, Map, HeartHandshake, type LucideIcon,
 } from 'lucide-react';
 import { useAuth, type Action } from '../../context/AuthContext';
 import { useDataStore } from '../../store/DataStore';
@@ -33,6 +33,7 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
     label: 'Oversight',
     items: [
       { to: '/review', icon: Inbox, label: 'Review Queue', anyOf: ['workflow:approve', 'workflow:publish', 'workflow:submit-review'] },
+      { to: '/referrals', icon: HeartHandshake, label: 'GBV Referrals', anyOf: ['manage:referrals'] },
       { to: '/safeguarding', icon: Lock, label: 'Safeguarding', anyOf: ['view:safeguarding-admin'] },
       { to: '/audit', icon: ClipboardCheck, label: 'Audit Log', anyOf: ['view:audit'] },
       { to: '/admin', icon: Settings, label: 'Administration', anyOf: ['manage:users', 'manage:reference'] },
@@ -41,7 +42,7 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Field & public',
     items: [
-      { to: '/mobile', icon: Smartphone, label: 'Field Update App', anyOf: ['create:update'] },
+      { to: '/mobile', icon: Smartphone, label: 'Field Update App', anyOf: ['create:update', 'manage:referrals'] },
       { to: '/public', icon: Globe, label: 'Public Tracker' },
     ],
   },

@@ -185,6 +185,101 @@ export type VerificationInput = Omit<Verification, 'id' | SystemFields>;
 export type FeedbackInput = Omit<Feedback, 'id' | 'isSafeguarding' | 'dateClosed' | SystemFields>;
 export type CommitmentInput = Omit<Commitment, 'id' | 'version' | SystemFields>;
 
+// ── GBV referral cases (restricted; never public, exported or aggregated) ─────
+// Mirrors the Referral and GBV Case Tracker workbook. No names, contacts or narratives.
+
+export const REPORTING_CHANNELS = ['Direct', 'Community focal', 'Service provider', 'Hotline', 'Other'] as const;
+/** GBVIMS incident types; the workbook leaves the category list open. */
+export const GBV_CATEGORIES = ['Rape', 'Sexual assault', 'Physical assault', 'Forced marriage', 'Denial of resources or services', 'Psychological or emotional abuse', 'Other or not stated'] as const;
+export const AGE_GROUPS = ['Child', 'Adult', 'Unknown or withheld'] as const;
+export const URGENCIES = ['Urgent', 'Routine', 'Pending assessment'] as const;
+export const CONSENT_STATUSES = ['Recorded', 'Declined', 'Pending', 'Protocol exception'] as const;
+export const IMMEDIATE_ACTIONS = ['Pending', 'Action initiated', 'Handed over', 'No immediate action identified'] as const;
+/** Closed and Reopened are only ever set by a closure review decision. */
+export const REFERRAL_CASE_STATUSES = ['Open', 'In follow-up', 'Closure review', 'Closed', 'Reopened'] as const;
+export const EDITABLE_CASE_STATUSES = ['Open', 'In follow-up', 'Closure review'] as const;
+export const SERVICE_PATHWAYS = ['Health or SARC', 'Psychosocial', 'Protection or social welfare', 'Legal aid', 'Police', 'Education', 'Other'] as const;
+export const REFERRAL_STATUSES = ['Planned', 'Sent', 'Received', 'Service accessed', 'Declined', 'Unavailable', 'Redirected', 'Closed'] as const;
+
+export const JUSTICE_STAGES = ['Legal advice', 'Complaint lodged', 'Investigation', 'Filed', 'Hearing', 'Decision', 'Appeal', 'Other'] as const;
+export const COURT_TRACK_STATUSES = ['Pending', 'Active', 'Adjourned', 'Concluded', 'Discontinued'] as const;
+/** A case is on a legal pathway once it has a referral to one of these. */
+export const LEGAL_PATHWAYS: readonly string[] = ['Legal aid', 'Police'];
+
+/** One court or justice event. No court reference numbers or documents. */
+export interface CourtMilestone extends AuditStamp {
+  id: string;
+  caseId: string;
+  eventDate: string;
+  stage: (typeof JUSTICE_STAGES)[number];
+  outcome: string;
+  nextAction: string;
+  nextDate: string;
+  followUpOwnerCode: string;
+  trackStatus: (typeof COURT_TRACK_STATUSES)[number];
+}
+export type CourtMilestoneInput = Omit<CourtMilestone, 'id' | 'createdBy' | 'createdAt' | 'updatedBy' | 'updatedAt'>;
+
+export const SAFETY_REVIEWED = ['Yes', 'Pending'] as const;
+export const SURVIVOR_VIEWS = ['Yes', 'Pending', 'Unsafe or not possible'] as const;
+export const REFERRAL_DISPOSITIONS = ['Yes', 'Pending', 'No referrals'] as const;
+export const HANDOVERS = ['Agreed', 'Pending', 'None'] as const;
+export const CLOSURE_REASONS = ['Goals met', 'Survivor requests closure', 'Agreed transfer', 'Unable to contact per protocol', 'Other per protocol'] as const;
+export const CLOSURE_DECISIONS = ['Pending', 'Keep open', 'Approved to close', 'Reopened'] as const;
+export const REENTRY_SHARED = ['Yes', 'Pending', 'Unsafe or not possible'] as const;
+
+/** One closure or reopening decision. Only a Pending review can be changed. */
+export interface ClosureReview extends AuditStamp {
+  id: string;
+  caseId: string;
+  reviewDate: string;
+  safetyReviewed: (typeof SAFETY_REVIEWED)[number];
+  survivorViews: (typeof SURVIVOR_VIEWS)[number];
+  referralDisposition: (typeof REFERRAL_DISPOSITIONS)[number];
+  handover: (typeof HANDOVERS)[number];
+  closureReason: (typeof CLOSURE_REASONS)[number] | '';
+  decision: (typeof CLOSURE_DECISIONS)[number];
+  supervisorCode: string;
+  decisionDate: string;
+  reentryShared: (typeof REENTRY_SHARED)[number];
+}
+export type ClosureReviewInput = Omit<ClosureReview, 'id' | 'createdBy' | 'createdAt' | 'updatedBy' | 'updatedAt'>;
+
+export interface ReferralCase extends AuditStamp {
+  id: string;
+  reportDate: string;
+  channel: (typeof REPORTING_CHANNELS)[number];
+  /** Blank when recording it would not be safe. */
+  lga: string;
+  category: (typeof GBV_CATEGORIES)[number];
+  ageGroup: (typeof AGE_GROUPS)[number];
+  urgency: (typeof URGENCIES)[number];
+  consent: (typeof CONSENT_STATUSES)[number];
+  officerCode: string;
+  immediateAction: (typeof IMMEDIATE_ACTIONS)[number];
+  caseStatus: (typeof REFERRAL_CASE_STATUSES)[number];
+  nextReviewDate: string;
+  createdById: string;
+}
+
+export interface Referral extends AuditStamp {
+  id: string;
+  caseId: string;
+  referralDate: string;
+  pathway: (typeof SERVICE_PATHWAYS)[number];
+  servicePointCode: string;
+  permission: (typeof CONSENT_STATUSES)[number];
+  status: (typeof REFERRAL_STATUSES)[number];
+  receiptConfirmedDate: string;
+  serviceOutcomeDate: string;
+  nextFollowUpDate: string;
+  followUpOwnerCode: string;
+  nextAction: string;
+}
+
+export type ReferralCaseInput = Omit<ReferralCase, 'id' | 'createdById' | 'createdBy' | 'createdAt' | 'updatedBy' | 'updatedAt'>;
+export type ReferralInput = Omit<Referral, 'id' | 'createdBy' | 'createdAt' | 'updatedBy' | 'updatedAt'>;
+
 // ── Users, sessions, audit ────────────────────────────────────────────────────
 
 export interface User {

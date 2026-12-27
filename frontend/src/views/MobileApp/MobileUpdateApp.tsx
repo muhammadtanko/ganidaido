@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, ChevronLeft, Check, FileText, AlertCircle } from 'lucide-react';
+import { ChevronRight, Check, FileText, AlertCircle, HeartHandshake } from 'lucide-react';
+import { ReferralApp } from './ReferralApp';
+import { MobileBtn, MobileHeader } from './ui';
 import { useDataStore } from '../../store/DataStore';
 import { useAuth } from '../../context/AuthContext';
 import { EvidenceUpload } from '../../components/ui/EvidenceUpload';
@@ -59,65 +61,6 @@ function saveDraft(form: FormData, step: Step) {
     if (step === 'home' || step === 'success') localStorage.removeItem(DRAFT_KEY);
     else localStorage.setItem(DRAFT_KEY, JSON.stringify({ form, step }));
   } catch { /* storage unavailable */ }
-}
-
-function MobileHeader({ title, step, totalSteps, onBack }: { title: string; step?: number; totalSteps?: number; onBack?: () => void }) {
-  return (
-    <div style={{
-      padding: '44px 16px 12px',
-      background: 'var(--a-500)',
-      color: '#fff',
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        {onBack && (
-          <button onClick={onBack} style={{ color: '#fff', background: 'rgba(255,255,255,0.15)', border: 'none', borderRadius: '50%', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-            <ChevronLeft size={18} />
-          </button>
-        )}
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 10, opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 500 }}>Gani da Ido</div>
-          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 17 }}>{title}</div>
-        </div>
-      </div>
-      {step !== undefined && totalSteps !== undefined && (
-        <div>
-          <div style={{ display: 'flex', gap: 4 }}>
-            {Array.from({ length: totalSteps }).map((_, i) => (
-              <div key={i} style={{
-                flex: 1, height: 3, borderRadius: 2,
-                background: i <= step ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.3)',
-                transition: 'background 0.2s',
-              }} />
-            ))}
-          </div>
-          <div style={{ fontSize: 11, opacity: 0.75, marginTop: 4 }}>Step {step + 1} of {totalSteps}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MobileBtn({ children, onClick, variant = 'primary', disabled = false }: {
-  children: React.ReactNode; onClick?: () => void; variant?: 'primary' | 'ghost'; disabled?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      style={{
-        width: '100%', minHeight: 52, borderRadius: 12,
-        fontSize: 15, fontWeight: 600, fontFamily: 'var(--font-ui)',
-        cursor: disabled ? 'default' : 'pointer',
-        background: variant === 'primary' ? (disabled ? 'var(--n-300)' : 'var(--a-500)') : 'transparent',
-        color: variant === 'primary' ? '#fff' : 'var(--a-500)',
-        border: variant === 'ghost' ? '2px solid var(--a-500)' : 'none',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-        transition: 'background 0.12s',
-      }}
-    >
-      {children}
-    </button>
-  );
 }
 
 function MobileInput({ label, value, onChange, type = 'text', placeholder = '' }: {
@@ -229,6 +172,7 @@ export function MobileUpdateApp() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [inReferrals, setInReferrals] = useState(false);
 
   useEffect(() => { saveDraft(form, step); }, [form, step]);
 
@@ -317,6 +261,8 @@ export function MobileUpdateApp() {
     background: 'var(--bg-page)',
   };
 
+  if (inReferrals && can('manage:referrals')) return <ReferralApp onExit={() => setInReferrals(false)} />;
+
   // ── Home ──────────────────────────────────────────────────────────────────
   if (step === 'home') {
     return (
@@ -324,20 +270,23 @@ export function MobileUpdateApp() {
         <div style={{ background: 'var(--a-500)', padding: '44px 20px 24px' }}>
           <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 500 }}>e-CAPH · PAF-GSE Kaduna</div>
           <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 24, color: '#fff', marginTop: 4 }}>Gani da Ido</div>
-          <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: 2 }}>Monthly Update App</div>
+          <div style={{ color: 'rgba(255,255,255,0.8)', fontSize: 13, marginTop: 2 }}>Field Update App</div>
         </div>
         <div style={{ padding: '24px 16px', flex: 1 }}>
           <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 24 }}>
-            Submit your monthly project progress report for review and publication.
+            {can('create:update') ? 'Submit your monthly project progress report for review and publication.' : 'Record GBV cases and refer them to support services.'}
           </div>
-          {!can('create:update') ? (
-            <div style={{ padding: '12px 14px', background: 'var(--amber-100)', borderRadius: 10, fontSize: 13 }}>
-              Your role ({user?.role}) cannot submit monthly updates. Sign in as a Data Entry officer to use this app.
-            </div>
-          ) : (
+          {can('create:update') && (
             <MobileBtn onClick={() => { setForm({ ...EMPTY, reportingMonth: thisMonthIso() }); setStep('select-project'); }}>
               <FileText size={18} /> Submit Monthly Update <ChevronRight size={18} />
             </MobileBtn>
+          )}
+          {can('manage:referrals') && (
+            <div style={{ marginTop: 12 }}>
+              <MobileBtn variant={can('create:update') ? 'ghost' : 'primary'} onClick={() => setInReferrals(true)}>
+                <HeartHandshake size={18} /> GBV Referrals <ChevronRight size={18} />
+              </MobileBtn>
+            </div>
           )}
           {savedDraft && savedDraft.form.projectId && can('create:update') && (
             <div style={{ marginTop: 12 }}>
@@ -348,7 +297,7 @@ export function MobileUpdateApp() {
           )}
 
           {/* Quick links */}
-          <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 1, border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
+          {can('create:update') && <div style={{ marginTop: 24, display: 'flex', flexDirection: 'column', gap: 1, border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
             {[
               { label: 'Projects', sub: `${projects.length} in the register` },
               { label: 'My draft updates', sub: `${myUpdates.filter((u) => u.publicationStatus === 'Draft').length} not yet submitted` },
@@ -362,7 +311,7 @@ export function MobileUpdateApp() {
                 <ChevronRight size={16} style={{ color: 'var(--n-400)' }} />
               </div>
             ))}
-          </div>
+          </div>}
         </div>
       </div>
     );
