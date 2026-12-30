@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Globe } from 'lucide-react';
+import { PublicNav } from '../../components/layout/PublicNav';
 import { useAuth } from '../../context/AuthContext';
 import { IS_MOCK, errorMessage } from '../../services';
 import type { UserRole } from '../../types';
@@ -15,6 +15,7 @@ const DEMO_ACCOUNTS: { name: string; role: UserRole; email: string; description:
   { name: 'Idris Kabir', role: 'Advocacy Lead', email: 'advocacy@ecaph.org', description: 'Stakeholder commitments' },
 ];
 
+/** Staff sign-in page (and demo accounts in mock mode). */
 export default function LoginScreen() {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
@@ -33,18 +34,20 @@ export default function LoginScreen() {
   };
 
   return (
-    <div className="login-page">
-      <div className="login-col">
-        <div style={{ textAlign: 'center', marginBottom: 28 }}>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-page)' }}>
+    <PublicNav />
+    <div className="login-page" style={{ flex: 1, minHeight: 0 }}>
+    <div className="login-col">
+        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+          <Link to="/"><img src="/e-CAPH%20%20Logo(Transparent).png" alt="e-CAPH" style={{ width: 84, height: 84, background: '#fff', borderRadius: 16 }} /></Link>
           <div className="login-brand">Gani da Ido</div>
           <p className="text-secondary" style={{ fontSize: 14, margin: '4px 0 0' }}>e-CAPH · PAF-GSE Kaduna Project — staff portal</p>
         </div>
-
         <form className="card" style={{ padding: 24 }} onSubmit={signIn} noValidate>
-          <h2 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 600 }}>Sign in</h2>
+          <h2 style={{ margin: '0 0 16px', fontSize: 18, fontWeight: 600 }}>Staff sign in</h2>
           <div className="form-group">
             <label className="form-label" htmlFor="email">Email</label>
-            <input id="email" className="form-input" type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} autoFocus />
+            <input id="email" className="form-input" type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="password">Password</label>
@@ -74,12 +77,8 @@ export default function LoginScreen() {
             </div>
           </div>
         )}
-
-        <div style={{ textAlign: 'center', marginTop: 20 }}>
-          <Link to="/public" className="btn btn-ghost btn-sm"><Globe size={14} /> View the public tracker — no sign-in needed</Link>
-        </div>
-        <p className="text-muted" style={{ textAlign: 'center', fontSize: 12, marginTop: 8 }}>Funded by Malala Fund · Kaduna State, Nigeria</p>
-      </div>
+    </div>
+    </div>
     </div>
   );
 }

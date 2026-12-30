@@ -4,10 +4,10 @@
  * kept separately in IndexedDB (see evidenceStore.ts).
  */
 import type {
-  AuditEntry, Commitment, EvidenceFile, Feedback, MonthlyUpdate, Project, ClosureReview, CourtMilestone, Referral, ReferralCase, User, Verification,
+  AuditEntry, Commitment, EvidenceFile, Feedback, MonthlyUpdate, Project, ClosureReview, CourtMilestone, PublicMessage, Referral, ReferralCase, User, Verification,
 } from '../../types';
 import {
-  mockProjects, mockUpdates, mockVerifications, mockFeedback, mockCommitments, mockUsers, mockLgas,
+  mockProjects, mockUpdates, mockVerifications, mockFeedback, mockCommitments, mockUsers, mockLgas, mockPublicMessages,
 } from '../../data/mock';
 
 export interface MockDb {
@@ -25,6 +25,7 @@ export interface MockDb {
   referrals: Referral[];
   courtMilestones: CourtMilestone[];
   closureReviews: ClosureReview[];
+  publicMessages: PublicMessage[];
   counters: Record<string, number>;
 }
 
@@ -53,11 +54,23 @@ function seed(): MockDb {
     referrals: [],
     courtMilestones: [],
     closureReviews: [],
+    publicMessages: clone(mockPublicMessages),
     counters: {},
   };
 }
 
 let cache: MockDb | null = null;
+
+/** Referrals used to hold a single `pathway`. */
+function toCurrentReferral(r: Referral & { pathway?: Referral['pathways'][number] }): Referral {
+  const { pathway, ...rest } = r;
+  return { ...rest, pathways: rest.pathways ?? (pathway ? [pathway] : []) };
+}
+
+/** Adds seed records that saved demo data does not have yet, keeping everything already there. */
+function withSeeds<T extends { id: string }>(saved: T[], seeded: T[]): T[] {
+  return [...saved, ...seeded.filter(s => !saved.some(x => x.id === s.id))];
+}
 
 export function db(): MockDb {
   if (cache) return cache;
@@ -67,7 +80,8 @@ export function db(): MockDb {
       const parsed = JSON.parse(raw) as MockDb;
       if (parsed.version === SCHEMA_VERSION) {
         // Added after v2; default them so existing demo data is not wiped.
-        cache = { ...parsed, referralCases: parsed.referralCases ?? [], referrals: parsed.referrals ?? [], courtMilestones: parsed.courtMilestones ?? [], closureReviews: parsed.closureReviews ?? [] };
+        const fresh = seed();
+        cache = { ...parsed, feedback: withSeeds(parsed.feedback, fresh.feedback), referralCases: parsed.referralCases ?? [], referrals: (parsed.referrals ?? []).map(toCurrentReferral), courtMilestones: parsed.courtMilestones ?? [], closureReviews: parsed.closureReviews ?? [], publicMessages: withSeeds(parsed.publicMessages ?? [], fresh.publicMessages) };
         return cache;
       }
     }

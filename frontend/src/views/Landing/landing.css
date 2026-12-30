@@ -1,0 +1,38 @@
+.landing { min-height: 100vh; background: var(--bg-page); }
+/* Keep anchored sections clear of the sticky nav bar. */
+.landing-grid, .landing-partners { scroll-margin-top: 110px; }
+.landing-main { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+.landing-hero { padding: 64px 0 40px; }
+.landing-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--a-500); border: 1px solid var(--a-300); border-radius: 999px; padding: 6px 14px; }
+.landing-hero h1 { font-size: clamp(34px, 6vw, 64px); line-height: 1.1; letter-spacing: -0.02em; margin: 22px 0 20px; max-width: 18ch; }
+.landing-hero h1 em { font-style: normal; color: var(--a-500); }
+.landing-hero p { font-size: 18px; line-height: 1.65; color: var(--text-secondary); max-width: 68ch; margin: 0; }
+.landing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+.landing-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 28px; }
+.landing-card h2 { font-size: 19px; margin: 20px 0 10px; }
+.landing-card p { font-size: 15px; line-height: 1.65; color: var(--text-secondary); margin: 0; }
+.landing-icon { width: 46px; height: 46px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; }
+.tone-blue { background: #dbeafe; color: #2563c7; }
+.tone-green { background: #dcfce7; color: #15803d; }
+.tone-violet { background: #f3e8ff; color: #7e22ce; }
+.tone-amber { background: #fef3c7; color: #b45309; }
+.tone-rose { background: #ffe4e6; color: #be123c; }
+.tone-teal { background: #ccfbf1; color: #0f766e; }
+.landing-card-link { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 600; }
+.landing-partners { padding: 64px 0 56px; text-align: center; }
+.landing-partners h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-secondary); margin: 0 0 20px; }
+.partner-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+/* Logos have light backgrounds, so their tiles stay light in dark mode too. */
+.partner { width: 240px; height: 150px; border-radius: var(--radius-lg); background: #fff; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+.partner-ecaph img { width: 140px; height: 140px; display: block; }
+.partner-pbc img { width: 130px; height: 130px; display: block; }
+/* The Malala Fund image has wide margins: show only the artwork. */
+.partner-malala { background: #f7f7f7; }
+.partner-malala .partner-crop { width: 190px; height: 68px; overflow: hidden; }
+.partner-malala img { width: 255px; max-width: none; display: block; margin: -79px 0 0 -28px; }
+.landing-footer { border-top: 1px solid var(--border); padding: 24px; text-align: center; font-size: 13px; color: var(--text-secondary); }
+@media (max-width: 800px) {
+  .landing-main { padding: 0 16px; }
+  .landing-hero { padding: 40px 0 28px; }
+  .landing-grid { grid-template-columns: 1fr; gap: 16px; }
+}

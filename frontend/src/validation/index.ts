@@ -7,7 +7,7 @@
  */
 import type {
   CommitmentInput, FeedbackInput, MonthlyUpdate, ProjectInput, UpdateInput, VerificationInput,
-  EvidenceFile, CaseStatus, ReferralCaseInput, ReferralInput, CourtMilestoneInput, ClosureReviewInput, ReferralCase, CourtMilestone,
+  EvidenceFile, CaseStatus, ReferralCaseInput, ReferralInput, CourtMilestoneInput, ClosureReviewInput, ReferralCase, CourtMilestone, PublicMessageInput,
 } from '../types';
 import {
   SECTORS, PROJECT_TYPES, PROJECT_STATUSES, VERIFICATION_METHODS, VERIFICATION_RESULTS,
@@ -226,6 +226,11 @@ export function validateReferralCase(c: Partial<ReferralCaseInput>, ctx: { lgas?
   oneOf(e, 'channel', c.channel, REPORTING_CHANNELS, 'Reporting channel');
   oneOf(e, 'category', c.category, GBV_CATEGORIES, 'Category');
   oneOf(e, 'ageGroup', c.ageGroup, AGE_GROUPS, 'Age group');
+  if (!blank(c.age)) {
+    if (!/^\d{1,3}$/.test(c.age!) || Number(c.age) > 120) e.age = 'Enter the age in whole years, 0 to 120';
+    else if (c.ageGroup !== (Number(c.age) < 18 ? 'Child' : 'Adult'))
+      e.age = `Age ${Number(c.age)} needs the age group “${Number(c.age) < 18 ? 'Child' : 'Adult'}”`;
+  }
   oneOf(e, 'urgency', c.urgency, URGENCIES, 'Urgency');
   oneOf(e, 'consent', c.consent, CONSENT_STATUSES, 'Consent status');
   oneOf(e, 'immediateAction', c.immediateAction, IMMEDIATE_ACTIONS, 'Immediate action');
@@ -240,7 +245,8 @@ export function validateReferral(r: Partial<ReferralInput>): ValidationResult {
   const e: FieldErrors = {};
   if (blank(r.referralDate)) e.referralDate = 'Referral date is required';
   else if (r.referralDate! > today()) e.referralDate = 'Referral date cannot be in the future';
-  oneOf(e, 'pathway', r.pathway, SERVICE_PATHWAYS, 'Service pathway');
+  if (!r.pathways?.length) e.pathways = 'Choose at least one service pathway';
+  else if (r.pathways.some(p => !SERVICE_PATHWAYS.includes(p))) e.pathways = 'Choose service pathways from the list';
   oneOf(e, 'permission', r.permission, CONSENT_STATUSES, 'Permission to share');
   oneOf(e, 'status', r.status, REFERRAL_STATUSES, 'Referral status');
   code(e, 'servicePointCode', r.servicePointCode, 'Service point code');
@@ -314,5 +320,22 @@ export function validateClosureReview(r: Partial<ClosureReviewInput>, ctx: {
     if (blank(r.supervisorCode)) e.supervisorCode = 'Supervisor code is required';
     if (r.reentryShared === 'Pending') e.reentryShared = 'Share how to return, or record that it is unsafe or not possible';
   }
+  return { errors: e, warnings: {} };
+}
+
+// ── Messages from the public ──────────────────────────────────────────────────
+
+export function validatePublicMessage(m: Partial<PublicMessageInput>, ctx: { lgas?: string[] } = {}): ValidationResult {
+  const e: FieldErrors = {};
+  if (blank(m.name)) e.name = 'Enter your name';
+  if (blank(m.phone) && blank(m.email)) e.phone = 'Give a phone number or an email so we can reach you';
+  optionalPhone(e, 'phone', m.phone);
+  optionalEmail(e, 'email', m.email);
+  if (blank(m.lga)) e.lga = 'Choose your LGA';
+  else if (ctx.lgas && !ctx.lgas.includes(m.lga!)) e.lga = 'Choose an LGA from the list';
+  if (blank(m.projectId)) e.projectId = 'Choose a project, or “not in this list”';
+  else if (m.projectId === 'other' && blank(m.otherProject)) e.otherProject = 'Name the project';
+  if (blank(m.message)) e.message = 'Write your feedback';
+  maxLen(e, m, { name: 120, email: 160, otherProject: 160, message: 2000 });
   return { errors: e, warnings: {} };
 }

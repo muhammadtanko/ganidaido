@@ -11,7 +11,7 @@ import {
   type ClosureReview, type CourtMilestone, type Referral, type ReferralCase,
 } from '../../types';
 import { MobileBtn, MobileHeader } from './ui';
-import { DemoNotice, ErrorBox, FormFooter, Input, Select, bodyStyle, cardStyle, footerStyle, mutedStyle, screenStyle } from './referralUi';
+import { DemoNotice, ErrorBox, FormFooter, Input, Select, bodyStyle, cardStyle, footerStyle, mutedStyle, screenStyle, CheckList } from './referralUi';
 import { ClosureForm, MilestoneForm, ReportScreen, type CaseFacts } from './ReferralExtras';
 
 // Nothing here is saved as a draft: unfinished case details must not be left on the phone.
@@ -42,6 +42,7 @@ function CaseForm({ record, onBack, onSaved }: { record?: ReferralCase; onBack: 
         <Select label="LGA (only if safe)" value={form.lga} options={state.lgas} blank="Not recorded" onChange={set('lga')} error={errors.lga} />
         <Select label="Case category (broad)" value={form.category} options={GBV_CATEGORIES} onChange={set('category')} error={errors.category} />
         <Select label="Age group" value={form.ageGroup} options={AGE_GROUPS} onChange={set('ageGroup')} error={errors.ageGroup} />
+        <Input label="Age of survivor (leave blank if unknown)" type="number" value={form.age} onChange={set('age')} error={errors.age} />
         <Select label="Urgency" value={form.urgency} options={URGENCIES} onChange={set('urgency')} error={errors.urgency} />
         <Select label="Consent or assent" value={form.consent} options={CONSENT_STATUSES} onChange={set('consent')} error={errors.consent} />
         <Input label="Assigned officer code" value={form.officerCode} onChange={set('officerCode')} error={errors.officerCode} maxLength={20} />
@@ -68,7 +69,7 @@ function ReferralForm({ caseId, record, onBack, onSaved }: { caseId: string; rec
       <div style={bodyStyle}>
         <div style={{ ...mutedStyle, marginBottom: 12 }}>Case {caseId}</div>
         <Input label="Referral date" type="date" value={form.referralDate} onChange={set('referralDate')} error={errors.referralDate} />
-        <Select label="Service pathway" value={form.pathway} options={SERVICE_PATHWAYS} onChange={set('pathway')} error={errors.pathway} />
+        <CheckList label="Service pathway (all that apply)" values={form.pathways} options={SERVICE_PATHWAYS} onChange={set('pathways')} error={errors.pathways} />
         <Input label="Service point code" value={form.servicePointCode} onChange={set('servicePointCode')} error={errors.servicePointCode} placeholder="e.g. SARC-01" maxLength={20} />
         <Select label="Permission to share" value={form.permission} options={CONSENT_STATUSES} onChange={set('permission')} error={errors.permission} />
         <Select label="Referral status" value={form.status} options={REFERRAL_STATUSES} onChange={set('status')} error={errors.status} />
@@ -100,11 +101,11 @@ function CaseDetail({ record, onBack, onEdit, onReferral, onMilestone, onClosure
 
   const rows: [string, string][] = [
     ['Reported', `${record.reportDate} · ${record.channel}`], ['LGA', record.lga || 'Not recorded'], ['Category', record.category],
-    ['Age group', record.ageGroup], ['Urgency', record.urgency], ['Consent', record.consent], ['Immediate action', record.immediateAction],
+    ['Age group', record.ageGroup], ['Age', record.age || '—'], ['Urgency', record.urgency], ['Consent', record.consent], ['Immediate action', record.immediateAction],
     ['Status', record.caseStatus], ['Officer', record.officerCode], ['Next review', record.nextReviewDate || '—'], ['Recorded by', record.createdBy ?? '—'],
   ];
   const closed = record.caseStatus === 'Closed';
-  const legalPathway = !!referrals?.some(r => LEGAL_PATHWAYS.includes(r.pathway));
+  const legalPathway = !!referrals?.some(r => r.pathways.some(p => LEGAL_PATHWAYS.includes(p)));
   const pending = reviews?.find(r => r.decision === 'Pending');
   const facts = referrals && milestones ? { hasReferrals: referrals.length > 0, openCourtMatter: hasOpenCourtMatter(milestones) } : null;
 
@@ -131,7 +132,7 @@ function CaseDetail({ record, onBack, onEdit, onReferral, onMilestone, onClosure
           {referrals?.map(r => (
             <button key={r.id} style={cardStyle} disabled={record.caseStatus === 'Closed'} onClick={() => onReferral(r)}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 14, fontWeight: 600 }}>
-                <span>{r.pathway}</span><span style={{ color: 'var(--a-500)' }}>{r.status}</span>
+                <span>{r.pathways.join(', ')}</span><span style={{ color: 'var(--a-500)' }}>{r.status}</span>
               </div>
               <div style={mutedStyle}>{r.id} · {r.servicePointCode} · {r.referralDate}</div>
               {r.nextFollowUpDate && <div style={mutedStyle}>Follow up {r.nextFollowUpDate}{r.nextAction ? ` · ${r.nextAction}` : ''}</div>}

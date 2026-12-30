@@ -4,5 +4,6 @@ export { mockUpdates } from './updates';
 export { mockVerifications } from './verifications';
 export { mockFeedback } from './feedback';
 export { mockCommitments } from './commitments';
+export { mockPublicMessages } from './publicMessages';
 export { mockUsers, MOCK_PASSWORD } from './users';
 export { mockLgas } from './lgas';

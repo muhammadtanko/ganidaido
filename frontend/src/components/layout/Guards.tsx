@@ -14,7 +14,7 @@ export function RequirePermission({ action, children }: { action: Action | Actio
       <div className="empty-state-desc">
         Your role ({user?.role}) cannot open this area. Ask an Administrator if you need access.
       </div>
-      <Link to="/" className="btn btn-secondary btn-sm" style={{ marginTop: 16 }}>Back to dashboard</Link>
+      <Link to="/dashboard" className="btn btn-secondary btn-sm" style={{ marginTop: 16 }}>Back to dashboard</Link>
     </div>
   );
 }

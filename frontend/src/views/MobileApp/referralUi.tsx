@@ -69,3 +69,20 @@ export function FormFooter({ errors, failure, saving, onSubmit, label }: {
     </div>
   );
 }
+
+export function CheckList({ label, values, options, onChange, error }: {
+  label: string; values: readonly string[]; options: readonly string[]; onChange: (v: string[]) => void; error?: string;
+}) {
+  const toggle = (o: string) => onChange(options.filter(x => (x === o) !== values.includes(x)));
+  return (
+    <fieldset style={{ border: 0, padding: 0, margin: '0 0 14px' }}>
+      <legend style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</legend>
+      {options.map(o => (
+        <label key={o} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 40, fontSize: 15 }}>
+          <input type="checkbox" style={{ width: 20, height: 20 }} checked={values.includes(o)} onChange={() => toggle(o)} /> {o}
+        </label>
+      ))}
+      {error && <div style={{ fontSize: 12, color: 'var(--red-500)', marginTop: 4 }}>{error}</div>}
+    </fieldset>
+  );
+}

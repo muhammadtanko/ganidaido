@@ -875,19 +875,12 @@ tbody td {
 
 /* ── Public site ───────────────────────────────────────────────────────────── */
 .public-shell { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg-page); }
-.public-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: var(--bg-card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 40; flex-wrap: wrap; }
-.public-brand { display: flex; flex-direction: column; color: inherit; text-decoration: none; }
-.public-brand:hover { text-decoration: none; }
-.public-brand-name { font-family: var(--font-display); font-weight: 700; font-size: 18px; color: var(--a-500); }
-.public-brand-sub { font-size: 12px; color: var(--text-secondary); }
-.public-header-actions { display: flex; gap: 8px; align-items: center; }
 .public-main { flex: 1; width: 100%; max-width: 1200px; margin: 0 auto; padding: 32px 24px 48px; }
 .public-footer { padding: 20px 24px; font-size: 12px; color: var(--text-muted); text-align: center; border-top: 1px solid var(--border); line-height: 1.6; }
 .public-card { display: flex; flex-direction: column; gap: 12px; color: inherit; text-decoration: none; transition: border-color var(--dur-fast) var(--ease); }
 .public-card:hover { border-color: var(--a-500); text-decoration: none; }
 @media (max-width: 599px) {
   .public-main { padding: 20px 16px 40px; }
-  .public-header { padding: 12px 16px; }
   .page-title { font-size: 22px; line-height: 30px; }
 }
 @media (max-width: 599px) {
@@ -913,3 +906,7 @@ tbody td {
 .mini-table th, .mini-table td { padding-right: 12px; }
 .mini-table th:last-child, .mini-table td:last-child { padding-right: 0; text-align: right; }
 .mini-table td.td-mono { text-align: right; }
+
+/* Hidden visually but still focusable, e.g. a file input inside a styled label. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+label.btn:focus-within { outline: 2px solid var(--green-500); outline-offset: 2px; }

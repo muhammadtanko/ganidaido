@@ -1,3 +1,4 @@
+import type { LgaStats } from '../utils/lgaStats';
 /**
  * Real backend client. Used when VITE_USE_MOCK=false.
  * Endpoints and payloads are documented in docs/API_CONTRACT.md.
@@ -13,7 +14,7 @@ import { ApiError } from './errors';
 import { getToken, setToken, clearToken } from './session';
 import type {
   AuditEntry, Commitment, EvidenceFile, Feedback, MonthlyUpdate, Project, PublicProject,
-  PublicProjectDetail, ClosureReview, CourtMilestone, Referral, ReferralCase, Session, User, Verification,
+  PublicProjectDetail, PublicMessage, ClosureReview, CourtMilestone, Referral, ReferralCase, Session, User, Verification,
 } from '../types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -142,7 +143,22 @@ export const httpApi: Api = {
   audit: {
     list: (query?: AuditQuery) => get<AuditEntry[]>(`/api/audit${qs(query as Record<string, string | number | undefined>)}`),
   },
+  messages: {
+    list: () => get<PublicMessage[]>('/api/messages'),
+    markHandled: (id) => post<PublicMessage>(`/api/messages/${encodeURIComponent(id)}/handled`),
+    async photoUrl(photoId) {
+      const { url } = await get<{ url: string }>(`/api/messages/photos/${encodeURIComponent(photoId)}/url`);
+      return url;
+    },
+  },
   public: {
+    sendFeedback(input, photos) {
+      const form = new FormData();
+      Object.entries(input).forEach(([k, v]) => form.append(k, v));
+      photos.forEach(p => form.append('photos', p));
+      return request<void>('POST', '/api/public/feedback', form, { auth: false });
+    },
+    lgaSummary: () => get<LgaStats[]>('/api/public/lga-summary', false),
     projects: () => get<PublicProject[]>('/api/public/projects', false),
     project: (id) => get<PublicProjectDetail>(`/api/public/projects/${encodeURIComponent(id)}`, false),
   },

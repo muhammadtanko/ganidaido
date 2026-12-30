@@ -1,0 +1,23 @@
+.pnav { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 32px; background: var(--bg-card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 40; }
+.pnav-brand { display: flex; align-items: center; gap: 12px; color: inherit; }
+.pnav-brand:hover { text-decoration: none; }
+.pnav-mark { width: 52px; height: 52px; border-radius: var(--radius-lg); background: #fff; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pnav-mark img { width: 48px; height: 48px; }
+.pnav-name { font-family: var(--font-display); font-weight: 700; font-size: 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.pnav-tag { font-family: var(--font-data); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--a-500); border: 1px solid var(--a-300); border-radius: 999px; padding: 2px 10px; }
+.pnav-sub { display: block; font-size: 13px; color: var(--text-secondary); }
+.pnav-links { display: flex; gap: 4px; max-width: 100%; overflow-x: auto; }
+.pnav-links a { white-space: nowrap; padding: 8px 12px; border-radius: var(--radius-md); font-size: 14px; font-weight: 500; color: var(--text-secondary); }
+.pnav-links a:hover { color: var(--text-primary); background: var(--bg-page); text-decoration: none; }
+.pnav-links a.active { color: var(--a-500); background: var(--bg-page); }
+.pnav-actions { display: flex; align-items: center; gap: 8px; }
+/* Phones: two compact rows, so the bar can stay on screen. */
+@media (max-width: 800px) {
+  .pnav { padding: 8px 12px; gap: 6px 8px; }
+  .pnav-mark { width: 36px; height: 36px; }
+  .pnav-mark img { width: 32px; height: 32px; }
+  .pnav-name { font-size: 16px; }
+  .pnav-tag, .pnav-sub { display: none; }
+  .pnav-links { order: 3; width: 100%; }
+  .pnav-links a { padding: 6px 8px; font-size: 13px; }
+}

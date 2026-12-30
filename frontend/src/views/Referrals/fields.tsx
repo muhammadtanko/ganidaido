@@ -22,3 +22,20 @@ export function Input({ label, value, onChange, error, type = 'text', placeholde
     </Field>
   );
 }
+
+export function CheckList({ label, values, options, onChange, error }: {
+  label: string; values: readonly string[]; options: readonly string[]; onChange: (v: string[]) => void; error?: string;
+}) {
+  const toggle = (o: string) => onChange(options.filter(x => (x === o) !== values.includes(x)));
+  return (
+    <Field label={label} error={error}>
+      <div role="group" aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {options.map(o => (
+          <label key={o} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={values.includes(o)} onChange={() => toggle(o)} /> {o}
+          </label>
+        ))}
+      </div>
+    </Field>
+  );
+}

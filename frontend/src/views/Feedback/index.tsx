@@ -1,3 +1,4 @@
+import { PublicMessages } from './PublicMessages';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Lock } from 'lucide-react';
@@ -10,6 +11,7 @@ import { FeedbackDetail } from '../../components/records/RecordDetails';
 import { FeedbackForm } from './FeedbackForm';
 import { feedbackExport } from '../../utils/export';
 import { formatDate, inRange } from '../../utils/format';
+import { ALL_LGAS } from '../../utils/lgaStats';
 import { FEEDBACK_CATEGORIES, FEEDBACK_PRIORITIES, CASE_STATUSES } from '../../types';
 import type { FeedbackCategory } from '../../types';
 
@@ -39,10 +41,9 @@ export function FeedbackList() {
   const [showForm, setShowForm] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const lgas = [...new Set(feedback.map(f => f.lga))].sort();
   const filtered = feedback.filter(f =>
     (!category || f.category === category) && (!status || f.caseStatus === status) && (!priority || f.priority === priority)
-    && (!lga || f.lga === lga) && inRange(f.dateReceived, from, to) && matches(q, f.id, f.summary, f.community, f.assignedTo),
+    && (!lga || f.lga === lga) && inRange(f.dateReceived, from, to) && matches(q, f.id, f.summary, f.community, f.lga, f.assignedTo, projects.find(p => p.id === f.projectId)?.name),
   ).sort((a, b) => b.dateReceived.localeCompare(a.dateReceived));
 
   const open = feedback.filter(f => f.caseStatus !== 'Closed').length;
@@ -62,6 +63,24 @@ export function FeedbackList() {
         </div>
       </div>
 
+      <div className="filter-bar">
+        <SearchFilter value={q} onChange={setQ} placeholder="Search text, name, project…" />
+        <SelectFilter label="All categories" value={category} onChange={setCategory} options={FEEDBACK_CATEGORIES.filter(c => c !== 'Safeguarding Concern')} />
+        <SelectFilter label="All case statuses" value={status} onChange={setStatus} options={CASE_STATUSES} />
+        <SelectFilter label="All priorities" value={priority} onChange={setPriority} options={FEEDBACK_PRIORITIES} />
+        <SelectFilter label="All LGAs" value={lga} onChange={setLga} options={ALL_LGAS} />
+        <PeriodFilter from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
+        <ClearFilters show={anyFilter} onClear={() => { setQ(''); setCategory(''); setStatus(''); setPriority(''); setLga(''); setFrom(''); setTo(''); }} />
+      </div>
+
+      {can('edit:feedback') && (
+        <PublicMessages
+          hidden={!!(category || status || priority)}
+          filter={m => (!lga || m.lga === lga) && inRange(m.createdAt.slice(0, 10), from, to)
+            && matches(q, m.name, m.phone, m.email, m.lga, m.message, m.projectName, m.otherProject)}
+        />
+      )}
+
       <div className="alert alert-error" style={{ marginBottom: 20 }}>
         <Lock size={15} />
         <span>
@@ -70,16 +89,9 @@ export function FeedbackList() {
         </span>
       </div>
 
-      <div className="filter-bar">
-        <SearchFilter value={q} onChange={setQ} placeholder="Search summary, community…" />
-        <SelectFilter label="All categories" value={category} onChange={setCategory} options={FEEDBACK_CATEGORIES.filter(c => c !== 'Safeguarding Concern')} />
-        <SelectFilter label="All case statuses" value={status} onChange={setStatus} options={CASE_STATUSES} />
-        <SelectFilter label="All priorities" value={priority} onChange={setPriority} options={FEEDBACK_PRIORITIES} />
-        <SelectFilter label="All LGAs" value={lga} onChange={setLga} options={lgas} />
-        <PeriodFilter from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
-        <ClearFilters show={anyFilter} onClear={() => { setQ(''); setCategory(''); setStatus(''); setPriority(''); setLga(''); setFrom(''); setTo(''); }} />
+      <div className="section-header">
+        <div className="section-title">Feedback cases</div>
       </div>
-
       <div className="table-wrap">
         <table>
           <thead>

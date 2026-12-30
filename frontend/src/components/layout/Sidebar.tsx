@@ -20,7 +20,7 @@ export const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Track',
     items: [
-      { to: '/', icon: LayoutDashboard, label: 'Dashboard', end: true },
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', end: true },
       { to: '/lga-dashboard', icon: Map, label: 'LGA Dashboard' },
       { to: '/projects', icon: FolderOpen, label: 'Project Register' },
       { to: '/updates', icon: ClipboardList, label: 'Monthly Updates' },

@@ -253,6 +253,8 @@ export interface ReferralCase extends AuditStamp {
   lga: string;
   category: (typeof GBV_CATEGORIES)[number];
   ageGroup: (typeof AGE_GROUPS)[number];
+  /** Age in whole years; blank when unknown or withheld. Never used in aggregate reports. */
+  age: string;
   urgency: (typeof URGENCIES)[number];
   consent: (typeof CONSENT_STATUSES)[number];
   officerCode: string;
@@ -266,7 +268,8 @@ export interface Referral extends AuditStamp {
   id: string;
   caseId: string;
   referralDate: string;
-  pathway: (typeof SERVICE_PATHWAYS)[number];
+  /** One or more services this referral is for. */
+  pathways: (typeof SERVICE_PATHWAYS)[number][];
   servicePointCode: string;
   permission: (typeof CONSENT_STATUSES)[number];
   status: (typeof REFERRAL_STATUSES)[number];
@@ -371,3 +374,31 @@ export interface PublicProjectDetail {
   commitments: PublicCommitment[];
   feedback: PublicFeedbackResponse[];
 }
+
+// ── Messages from the public ──────────────────────────────────────────────────
+
+/** Sent from the public site. Holds contact details, so it is never published. */
+export interface PublicMessage {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  lga: string;
+  message: string;
+  /** A published project the visitor picked… */
+  projectId?: string;
+  projectName?: string;
+  /** …or, in their words, one that is not listed. */
+  otherProject?: string;
+  photos?: PublicPhoto[];
+  status: 'New' | 'Handled';
+  createdAt: string;
+  handledBy?: string;
+  handledAt?: string;
+}
+
+export interface PublicPhoto { id: string; name: string; size: number }
+
+/** `projectId` is a published project's ID, or 'other' with `otherProject` filled in. */
+export type PublicMessageInput = Pick<PublicMessage, 'name' | 'phone' | 'email' | 'lga' | 'message'>
+  & { projectId: string; otherProject: string };

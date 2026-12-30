@@ -56,10 +56,10 @@ The frontend shows `message` to the user and maps `fieldErrors` onto form fields
 | `feedback.create(input)` | `POST /api/feedback` | `create:feedback` | |
 | `feedback.update(id, patch)` | `PATCH /api/feedback/:id` | `edit:feedback`; safeguarding cases need `view:safeguarding-admin` | |
 | `referrals.listCases()` | `GET /api/referral-cases` | `manage:referrals` | Own cases only unless `view:all-referrals` |
-| `referrals.createCase(input)` | `POST /api/referral-cases` | `manage:referrals` | |
+| `referrals.createCase(input)` | `POST /api/referral-cases` | `manage:referrals` | `age` is optional whole years (string, blank = unknown) and must match `ageGroup` (under 18 = Child). Keep it out of reports and logs |
 | `referrals.updateCase(id, patch)` | `PATCH /api/referral-cases/:id` | `manage:referrals` | 404 for another user's case unless `view:all-referrals` |
 | `referrals.list(caseId)` | `GET /api/referrals?caseId=` | `manage:referrals` | Same ownership rule as the case |
-| `referrals.create(input)` | `POST /api/referrals` | `manage:referrals` | |
+| `referrals.create(input)` | `POST /api/referrals` | `manage:referrals` | `pathways` is a non-empty array of service pathways |
 | `referrals.update(id, patch)` | `PATCH /api/referrals/:id` | `manage:referrals` | `caseId` fixed |
 | `referrals.listMilestones(caseId)` | `GET /api/court-milestones?caseId=` | `manage:referrals` | Same ownership rule as the case |
 | `referrals.createMilestone(input)` | `POST /api/court-milestones` | `manage:referrals` | 409 unless the case has a `Legal aid` or `Police` referral |
@@ -77,6 +77,11 @@ The frontend shows `message` to the user and maps `fieldErrors` onto form fields
 | `audit.list(query)` | `GET /api/audit?entity=&entityId=&user=&limit=` | `view:audit` | Newest first |
 | `public.projects()` | `GET /api/public/projects` | public | `PublicProject[]`, Published only |
 | `public.project(id)` | `GET /api/public/projects/:id` | public | `PublicProjectDetail`; 404 unless Published |
+| `public.lgaSummary()` | `GET /api/public/lga-summary` | public | `LgaStats[]` for all 23 LGAs, computed from Published records only (no safeguarding; feedback needs a public response). Formula in `frontend/src/utils/lgaStats.ts` |
+| `public.sendFeedback(input)` | `POST /api/public/feedback` | public | multipart: `name, phone, email, lga, projectId, otherProject, message`, up to 3 `photos` (JPG/PNG/WebP, 5 MB each); needs a phone or email. `projectId` is a Published project in that LGA, or `other` with `otherProject`. Store photos privately, check their type, scan them and re-strip metadata. Rate-limit and spam-protect it. Keep contact details out of logs |
+| `messages.list()` | `GET /api/messages` | `edit:feedback` | `PublicMessage[]`, newest first. Never published |
+| `messages.markHandled(id)` | `POST /api/messages/:id/handled` | `edit:feedback` | |
+| `messages.photoUrl(photoId)` | `GET /api/messages/photos/:photoId/url` | `edit:feedback` | → `{ url }`, short-lived |
 
 The role → permission table is `frontend/src/auth/permissions.ts`. Enforce it on the server; the frontend only uses it to hide buttons.
 

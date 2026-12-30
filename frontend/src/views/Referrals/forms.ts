@@ -12,6 +12,7 @@ export function caseDefaults(record: ReferralCase | undefined, userId: string): 
     lga: record?.lga ?? '',
     category: record?.category ?? 'Other or not stated',
     ageGroup: record?.ageGroup ?? 'Unknown or withheld',
+    age: record?.age ?? '',
     urgency: record?.urgency ?? 'Pending assessment',
     consent: record?.consent ?? 'Pending',
     officerCode: record?.officerCode ?? userId,
@@ -25,7 +26,7 @@ export function referralDefaults(record: Referral | undefined, caseId: string, u
   return {
     caseId,
     referralDate: record?.referralDate ?? todayIso(),
-    pathway: record?.pathway ?? 'Health or SARC',
+    pathways: record?.pathways ?? [],
     servicePointCode: record?.servicePointCode ?? '',
     permission: record?.permission ?? 'Pending',
     status: record?.status ?? 'Planned',
@@ -74,7 +75,7 @@ export function useReferralForm<T>(initial: T, validate: (v: T) => ValidationRes
   const [failure, setFailure] = useState<string | null>(null);
   const problems = validate(form).errors;
   const errors = tried ? problems : {};
-  const set = <K extends keyof T>(k: K) => (v: string) => setForm(f => ({ ...f, [k]: v }));
+  const set = <K extends keyof T>(k: K) => (v: string | string[]) => setForm(f => ({ ...f, [k]: v }));
   const submit = async () => {
     setTried(true);
     if (Object.keys(problems).length) return;

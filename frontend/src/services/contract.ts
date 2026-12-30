@@ -1,3 +1,4 @@
+import type { LgaStats } from '../utils/lgaStats';
 /**
  * The API contract. Both the mock backend (services/mock) and the HTTP client
  * (services/http.ts) implement this interface, so the app never knows which
@@ -7,7 +8,7 @@ import type { CountSection } from './suppress';
 import type {
   AuditEntry, Commitment, CommitmentInput, EntityKind, EvidenceFile, Feedback, FeedbackInput,
   MonthlyUpdate, Project, ProjectInput, PublicationStatus, PublicProject, PublicProjectDetail,
-  ClosureReview, ClosureReviewInput, CourtMilestone, CourtMilestoneInput, Referral, ReferralCase, ReferralCaseInput, ReferralInput, Session, UpdateInput, User, UserRole, Verification, VerificationInput,
+  ClosureReview, ClosureReviewInput, PublicMessage, PublicMessageInput, CourtMilestone, CourtMilestoneInput, Referral, ReferralCase, ReferralCaseInput, ReferralInput, Session, UpdateInput, User, UserRole, Verification, VerificationInput,
 } from '../types';
 
 export interface AuditQuery {
@@ -83,6 +84,13 @@ export interface Api {
     create(input: CommitmentInput): Promise<Commitment>;
     update(id: string, patch: Partial<CommitmentInput>): Promise<Commitment>;
   };
+  /** Messages sent from the public site. Needs `edit:feedback`. */
+  messages: {
+    list(): Promise<PublicMessage[]>;
+    markHandled(id: string): Promise<PublicMessage>;
+    /** A link to a photo attached to a message. */
+    photoUrl(photoId: string): Promise<string>;
+  };
   workflow: {
     setStatus(entity: EntityKind, id: string, status: PublicationStatus, note?: string): Promise<void>;
   };
@@ -98,6 +106,10 @@ export interface Api {
   public: {
     projects(): Promise<PublicProject[]>;
     project(id: string): Promise<PublicProjectDetail>;
+    /** Figures for all 23 LGAs, computed from published records only. */
+    lgaSummary(): Promise<LgaStats[]>;
+    /** Accepts a message from a visitor. Returns nothing about other messages. */
+    sendFeedback(input: PublicMessageInput, photos: File[]): Promise<void>;
   };
 }
 

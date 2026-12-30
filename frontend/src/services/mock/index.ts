@@ -15,11 +15,12 @@ import { getToken, setToken, clearToken } from '../session';
 import { db, persist, nextSeq, resetDb } from './db';
 import { putBlob, getBlob, clearBlobs } from './evidenceStore';
 import { MOCK_PASSWORD } from '../../data/mock';
-import { ALLOWED_EVIDENCE_TYPES, ALLOWED_EVIDENCE_LABEL, MAX_EVIDENCE_MB } from '../../config/evidence';
+import { ALLOWED_EVIDENCE_TYPES, ALLOWED_EVIDENCE_LABEL, MAX_EVIDENCE_MB, PUBLIC_PHOTO_TYPES, MAX_PUBLIC_PHOTOS, MAX_PUBLIC_PHOTO_MB } from '../../config/evidence';
+import { computeLgaStats } from '../../utils/lgaStats';
 import { roleCan, allowedTransitions, type Action } from '../../auth/permissions';
 import {
   validateProject, validateUpdate, validateVerification, validateFeedback, validateCommitment,
-  validateReferralCase, validateReferral, validateCourtMilestone, validateClosureReview, hasOpenCourtMatter, latestMilestone, hasErrors, type ValidationResult,
+  validateReferralCase, validateReferral, validateCourtMilestone, validateClosureReview, validatePublicMessage, hasOpenCourtMatter, latestMilestone, hasErrors, type ValidationResult,
 } from '../../validation';
 import type {
   AuditEntry, Commitment, EntityKind, EvidenceFile, Feedback, FieldChange, MonthlyUpdate, Project,
@@ -569,7 +570,7 @@ export const mockApi: Api = {
       const user = requireAction('manage:referrals');
       const data = clientFields(input);
       requireCase(user, data.caseId);
-      if (!db().referrals.some(r => r.caseId === data.caseId && LEGAL_PATHWAYS.includes(r.pathway)))
+      if (!db().referrals.some(r => r.caseId === data.caseId && r.pathways.some(p => LEGAL_PATHWAYS.includes(p))))
         throw new ApiError(409, 'Add a Legal aid or Police referral before recording court milestones.');
       check(validateCourtMilestone(data));
       const m: CourtMilestone = { ...data, id: randomId('CRT'), createdBy: user.name, createdAt: nowIso() };
@@ -606,7 +607,8 @@ export const mockApi: Api = {
         suppressSection('Cases by urgency', URGENCIES, cases.map(c => c.urgency)),
         suppressSection('Cases by status', REFERRAL_CASE_STATUSES, cases.map(c => c.caseStatus)),
         suppressSection('Cases by LGA', [...d.lgas, 'Not recorded'], cases.map(c => c.lga || 'Not recorded')),
-        suppressSection('Referrals by service', SERVICE_PATHWAYS, referrals.map(r => r.pathway)),
+        // A referral can name several services; with very few referrals, show nothing.
+        suppressSection('Services requested in referrals', SERVICE_PATHWAYS, referrals.length < 5 ? [] : referrals.flatMap(r => r.pathways)),
         suppressSection('Referrals by status', REFERRAL_STATUSES, referrals.map(r => r.status)),
         suppressSection('Court matters by track status', COURT_TRACK_STATUSES, courtStatus),
       ];
@@ -686,6 +688,28 @@ export const mockApi: Api = {
     },
   },
 
+  messages: {
+    async list() {
+      requireAction('edit:feedback');
+      return delay(clone([...db().publicMessages].sort((a, b) => b.createdAt.localeCompare(a.createdAt))));
+    },
+    async markHandled(id) {
+      const user = requireAction('edit:feedback');
+      const m = db().publicMessages.find(x => x.id === id) ?? notFound('Message', id);
+      Object.assign(m, { status: 'Handled', handledBy: user.name, handledAt: nowIso() });
+      audit(user, 'Handled public message', 'Feedback', id);
+      persist();
+      return delay(clone(m));
+    },
+    async photoUrl(photoId) {
+      requireAction('edit:feedback');
+      const known = db().publicMessages.some(m => m.photos?.some(p => p.id === photoId));
+      const blob = known ? await getBlob(photoId) : null;
+      if (!blob) throw new ApiError(404, 'This photo is no longer available in demo storage.');
+      return URL.createObjectURL(blob);
+    },
+  },
+
   workflow: {
     async setStatus(entity: EntityKind, id, status, note) {
       const user = currentUser();
@@ -759,6 +783,41 @@ export const mockApi: Api = {
   },
 
   public: {
+    async sendFeedback(input, photos) {
+      const d = db();
+      check(validatePublicMessage(input, { lgas: d.lgas }));
+      const project = input.projectId === 'other' ? null
+        : d.projects.find(p => p.id === input.projectId && p.lga === input.lga && p.publicationStatus === 'Published');
+      if (project === undefined) throw new ApiError(422, 'Choose a project from the list for this LGA.');
+      if (photos.length > MAX_PUBLIC_PHOTOS) throw new ApiError(422, `Attach no more than ${MAX_PUBLIC_PHOTOS} photos.`);
+      if (photos.some(p => !PUBLIC_PHOTO_TYPES.includes(p.type) || p.size > MAX_PUBLIC_PHOTO_MB * 1024 * 1024))
+        throw new ApiError(422, `Photos must be JPG, PNG or WebP, up to ${MAX_PUBLIC_PHOTO_MB} MB each.`);
+      const id = randomId('MSG');
+      const saved = await Promise.all(photos.map(async p => {
+        const photo = { id: randomId('PHO'), name: p.name, size: p.size };
+        await putBlob(photo.id, p);
+        return photo;
+      }));
+      d.publicMessages.push({
+        id, name: input.name.trim(), phone: input.phone.trim(), email: input.email.trim(), lga: input.lga,
+        ...(project ? { projectId: project.id, projectName: project.name } : { otherProject: input.otherProject.trim() }),
+        photos: saved, message: input.message.trim(), status: 'New', createdAt: nowIso(),
+      });
+      // Contact details and the message are deliberately left out of the audit log.
+      audit({ name: 'Public visitor', role: 'Public User' }, 'Sent public message', 'Feedback', id);
+      persist();
+      return delay(undefined);
+    },
+    async lgaSummary() {
+      const d = db();
+      const published = <T extends { publicationStatus?: PublicationStatus }>(rows: T[]) => rows.filter(r => r.publicationStatus === 'Published');
+      return delay(computeLgaStats({
+        projects: published(d.projects),
+        verifications: published(d.verifications),
+        feedback: published(d.feedback).filter(f => !f.isSafeguarding && f.publicResponse),
+        commitments: published(d.commitments),
+      }));
+    },
     async projects() {
       return delay(db().projects.filter(p => p.publicationStatus === 'Published').map(toPublicProject));
     },

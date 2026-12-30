@@ -23,6 +23,9 @@ import { SafeguardingRegister } from './views/Safeguarding';
 import { ReferralRegister } from './views/Referrals';
 import { ReferralReportPage } from './views/Referrals/Report';
 import { AdminSettings } from './views/Admin';
+import { PublicLgaDashboard } from './views/Public/PublicLgaDashboard';
+import { PublicFeedback } from './views/Public/PublicFeedback';
+import { LandingPage } from './views/Landing';
 import LoginScreen from './views/Auth/LoginScreen';
 
 function MobileNav() {
@@ -45,6 +48,7 @@ function StaffApp() {
   const { user, logout, restoring } = useAuth();
 
   if (restoring) return <div className="splash">Gani da Ido…</div>;
+  // Signed out: /login and any staff link show sign-in, keeping the address.
   if (!user) return <LoginScreen />;
 
   return (
@@ -58,7 +62,7 @@ function StaffApp() {
         </div>
         <DataStatus />
         <Routes>
-          <Route path="/" element={<Dashboard />} />
+          <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/lga-dashboard" element={<LgaDashboard />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:id" element={<ProjectDetail />} />
@@ -73,7 +77,7 @@ function StaffApp() {
           <Route path="/audit" element={<RequirePermission action="view:audit"><AuditLog /></RequirePermission>} />
           <Route path="/admin" element={<RequirePermission action="manage:users"><AdminSettings /></RequirePermission>} />
           <Route path="/mobile" element={<RequirePermission action={['create:update', 'manage:referrals']}><MobileAppDemo /></RequirePermission>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </main>
       <MobileNav />
@@ -92,8 +96,11 @@ export function App() {
                 {/* Public site — no sign-in, published data only */}
                 <Route path="/public" element={<PublicLayout />}>
                   <Route index element={<PublicDashboard />} />
+                  <Route path="lga-dashboard" element={<PublicLgaDashboard />} />
+                  <Route path="feedback" element={<PublicFeedback />} />
                   <Route path="projects/:id" element={<PublicProjectDetail />} />
                 </Route>
+                <Route path="/" element={<LandingPage />} />
                 <Route path="/*" element={<StaffApp />} />
               </Routes>
             </BrowserRouter>

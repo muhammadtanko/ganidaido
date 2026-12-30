@@ -13,7 +13,7 @@ import {
   REPORTING_CHANNELS, SERVICE_PATHWAYS, URGENCIES, type Referral, type ReferralCase,
 } from '../../types';
 import { caseDefaults, referralDefaults, useReferralForm } from './forms';
-import { Input, Select } from './fields';
+import { Input, Select, CheckList } from './fields';
 import { CourtMilestones } from './CourtMilestones';
 import { ClosureReviews } from './ClosureReviews';
 
@@ -34,6 +34,7 @@ function CaseModal({ record, onClose, onSaved }: { record?: ReferralCase; onClos
           <Select label="LGA (only if safe)" value={form.lga} options={state.lgas} blank="Not recorded" onChange={set('lga')} error={errors.lga} />
           <Select label="Case category (broad)" value={form.category} options={GBV_CATEGORIES} onChange={set('category')} error={errors.category} />
           <Select label="Age group" value={form.ageGroup} options={AGE_GROUPS} onChange={set('ageGroup')} error={errors.ageGroup} />
+          <Input label="Age of survivor (leave blank if unknown)" type="number" value={form.age} onChange={set('age')} error={errors.age} />
           <Select label="Urgency" value={form.urgency} options={URGENCIES} onChange={set('urgency')} error={errors.urgency} />
           <Select label="Consent or assent" value={form.consent} options={CONSENT_STATUSES} onChange={set('consent')} error={errors.consent} />
           <Input label="Assigned officer code" value={form.officerCode} onChange={set('officerCode')} error={errors.officerCode} maxLength={20} />
@@ -62,7 +63,7 @@ function ReferralModal({ caseId, record, onClose, onSaved }: { caseId: string; r
       <form noValidate onSubmit={e => { e.preventDefault(); submit(); }}>
         <FormGrid>
           <Input label="Referral date" type="date" value={form.referralDate} onChange={set('referralDate')} error={errors.referralDate} />
-          <Select label="Service pathway" value={form.pathway} options={SERVICE_PATHWAYS} onChange={set('pathway')} error={errors.pathway} />
+          <CheckList label="Service pathway (choose all that apply)" values={form.pathways} options={SERVICE_PATHWAYS} onChange={set('pathways')} error={errors.pathways} />
           <Input label="Service point code" value={form.servicePointCode} onChange={set('servicePointCode')} error={errors.servicePointCode} placeholder="e.g. SARC-01" maxLength={20} />
           <Select label="Permission to share" value={form.permission} options={CONSENT_STATUSES} onChange={set('permission')} error={errors.permission} />
           <Select label="Referral status" value={form.status} options={REFERRAL_STATUSES} onChange={set('status')} error={errors.status} />
@@ -92,7 +93,7 @@ function CaseView({ record, onClose, onEdit, onCaseChanged }: { record: Referral
 
   const facts: [string, string][] = [
     ['Reported', `${formatDate(record.reportDate)} · ${record.channel}`], ['LGA', record.lga || 'Not recorded'],
-    ['Category', record.category], ['Age group', record.ageGroup], ['Urgency', record.urgency], ['Consent', record.consent],
+    ['Category', record.category], ['Age group', record.ageGroup], ['Age', record.age || '—'], ['Urgency', record.urgency], ['Consent', record.consent],
     ['Immediate action', record.immediateAction], ['Case status', record.caseStatus], ['Officer code', record.officerCode],
     ['Next review', record.nextReviewDate ? formatDate(record.nextReviewDate) : '—'], ['Recorded by', record.createdBy ?? '—'],
   ];
@@ -126,7 +127,7 @@ function CaseView({ record, onClose, onEdit, onCaseChanged }: { record: Referral
               <tr key={r.id} className={closed ? undefined : 'tr-click'} onClick={closed ? undefined : () => setEditing({ referral: r })}>
                 <td className="td-mono">{r.id}</td>
                 <td className="td-mono">{formatDate(r.referralDate)}</td>
-                <td>{r.pathway}</td>
+                <td>{r.pathways.join(', ')}</td>
                 <td className="td-mono">{r.servicePointCode}</td>
                 <td>{r.status}</td>
                 <td className="td-mono">{r.nextFollowUpDate ? formatDate(r.nextFollowUpDate) : '—'}</td>
@@ -137,7 +138,7 @@ function CaseView({ record, onClose, onEdit, onCaseChanged }: { record: Referral
         </table>
       </div>
 
-      {referrals && <CourtMilestones caseId={record.id} legalPathway={referrals.some(r => LEGAL_PATHWAYS.includes(r.pathway))} />}
+      {referrals && <CourtMilestones caseId={record.id} legalPathway={referrals.some(r => r.pathways.some(p => LEGAL_PATHWAYS.includes(p)))} />}
 
       {referrals && <ClosureReviews record={record} hasReferrals={referrals.length > 0} onCaseChanged={onCaseChanged} />}
 
